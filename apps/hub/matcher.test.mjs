@@ -46,13 +46,13 @@ describe("Expanded Peer Catalogs & Cross-Origin Deep-Link Handoff", () => {
   });
 
   it("builds ?program_id= and ?stipend_id= deep-link URLs with zero PII", () => {
-    const stemUrl = buildPeerDeepLink("https://aidbridge-stem.vercel.app", STEM_PROGRAMS[2]);
-    const housingUrl = buildPeerDeepLink("https://aidbridge-housing.vercel.app", HOUSING_STIPENDS[3]);
+    const stemUrl = buildPeerDeepLink("https://stem-peer.vercel.app", STEM_PROGRAMS[2]);
+    const housingUrl = buildPeerDeepLink("https://housing-peer.vercel.app", HOUSING_STIPENDS[3]);
 
-    assert.equal(stemUrl, "https://aidbridge-stem.vercel.app/?program_id=stem-firstgen-launch-2027");
+    assert.equal(stemUrl, "https://stem-peer.vercel.app/?program_id=stem-firstgen-launch-2027");
     assert.equal(
       housingUrl,
-      "https://aidbridge-housing.vercel.app/?stipend_id=housing-emergency-micro-2027"
+      "https://housing-peer.vercel.app/?stipend_id=housing-emergency-micro-2027"
     );
 
     assert.equal(resolveHandoffProgramId("?program_id=stem-firstgen-launch-2027"), "stem-firstgen-launch-2027");

@@ -1,15 +1,15 @@
 {
   "peers": {
     "stem_grant_peer": {
-      "origin": "https://aidbridge-stem.vercel.app",
-      "manifest": "https://aidbridge-stem.vercel.app/agent-manifest.json",
-      "network": "https://aidbridge-stem.vercel.app/stem_grant_peer",
+      "origin": "https://stem-peer.vercel.app",
+      "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
+      "network": "https://stem-peer.vercel.app/stem_grant_peer",
       "note": "Live Vercel URL for apps/stem-peer"
     },
     "housing_aid_peer": {
-      "origin": "https://aidbridge-housing.vercel.app",
-      "manifest": "https://aidbridge-housing.vercel.app/agent-manifest.json",
-      "network": "https://aidbridge-housing.vercel.app/housing_aid_peer",
+      "origin": "https://housing-peer.vercel.app",
+      "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
+      "network": "https://housing-peer.vercel.app/housing_aid_peer",
       "note": "Live Vercel URL for apps/housing-peer"
     }
   }

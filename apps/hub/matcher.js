@@ -29,7 +29,7 @@ export function downgradeIncomeToTier(val) {
 // Public non-PII criteria catalogs mirroring the 5 STEM + 5 Housing peer records.
 export const FALLBACK_PEER_CATALOGS = {
   stem: {
-    origin: "https://aidbridge-stem.vercel.app",
+    origin: "https://stem-peer.vercel.app",
     items: [
       {
         program_id: "stem-cs-fellow-2027",
@@ -94,7 +94,7 @@ export const FALLBACK_PEER_CATALOGS = {
     ],
   },
   housing: {
-    origin: "https://aidbridge-housing.vercel.app",
+    origin: "https://housing-peer.vercel.app",
     items: [
       {
         stipend_id: "housing-campus-relocate-2027",
