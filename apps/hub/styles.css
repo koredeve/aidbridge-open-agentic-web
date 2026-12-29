@@ -912,6 +912,12 @@ select:focus-visible {
   box-sizing: border-box;
 }
 
+#agent-app table {
+  display: block;
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .assistant-panels > * {
   min-width: 0;
 }
