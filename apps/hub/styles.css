@@ -888,6 +888,30 @@ select:focus-visible {
   min-width: 0;
 }
 
+#agent-app [data-ns-slot="chat"],
+#agent-app [data-ns-slot="agents"] {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+#agent-app form,
+#agent-app .ns-composer,
+#agent-app .ns-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+#agent-app input,
+#agent-app textarea {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
 .assistant-panels > * {
   min-width: 0;
 }
