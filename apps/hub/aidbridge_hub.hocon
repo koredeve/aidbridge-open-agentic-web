@@ -11,9 +11,6 @@
     "temperature": 0.1
   },
   "max_steps": 12,
-  "cruse": {
-    "version": 1
-  },
   "link_labels": {
     "https://stem-peer.vercel.app/stem_grant_peer": "STEM Merit Foundation Peer",
     "https://housing-peer.vercel.app/housing_aid_peer": "Civic Housing Stipend Board Peer"
@@ -29,7 +26,7 @@
       "function": {
         "description": "AidBridge student financial aid coordinator that fetches public peer grant/stipend criteria and evaluates matches locally via sly_data."
       },
-      "instructions": "{privacy_rules}\nWorkflow:\n1. Call website_get_vault_schema to verify which local vault fields are populated.\n2. Ask the user for confirmation before calling external peer agents (stem_grant_peer and/or housing_aid_peer) to retrieve public program and stipend criteria.\n3. Call website_evaluate_matches (pass the retrieved public criteria arrays as criteria_items, or [] to load the verified peer catalog) so local deterministic JavaScript checks eligibility against approved sly_data.\n4. Summarize matched titles, award amounts, deadlines, and peer URLs, and offer to pin matches with website_save_match_card or generate a checklist with website_export_checklist.",
+      "instructions": "{privacy_rules}\nWorkflow:\n1. Call website_get_vault_schema to verify which local vault fields are populated.\n2. Ask the user for confirmation before calling external peer agents (stem_grant_peer and/or housing_aid_peer) to retrieve public program and stipend criteria.\n3. Call website_evaluate_matches with {} (empty args so the Hub scores the verified peer catalogs locally without echoing large JSON arrays) against approved sly_data.\n4. Summarize matched titles, award amounts, and deadlines in 3-5 concise bullets, and offer to pin matches or export a checklist.",
       "tools": [
         "website_get_vault_schema",
         "website_evaluate_matches",
