@@ -1,0 +1,16 @@
+{
+  "peers": {
+    "stem_grant_peer": {
+      "origin": "https://stem-peer.vercel.app",
+      "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
+      "network": "https://stem-peer.vercel.app/stem_grant_peer",
+      "note": "Replace with your live Vercel URL for apps/stem-peer before running build_network.mjs"
+    },
+    "housing_aid_peer": {
+      "origin": "https://housing-peer.vercel.app",
+      "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
+      "network": "https://housing-peer.vercel.app/housing_aid_peer",
+      "note": "Replace with your live Vercel URL for apps/housing-peer before running build_network.mjs"
+    }
+  }
+}

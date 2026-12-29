@@ -1,0 +1,7 @@
+{
+  "protocol": "aidbridge-agent-mcp/v1",
+  "network": "aidbridge_hub",
+  "front_man": "aidbridge_concierge",
+  "available": false,
+  "reason": "This is a static bundle; a public MCP facade requires an application host."
+}

@@ -1,0 +1,76 @@
+{
+  "brand": "STEM Merit Foundation",
+  "networks": [
+    {
+      "name": "stem_grant_peer",
+      "front_man": "stem_grant_assistant",
+      "hocon": "./stem_grant_peer.network.json",
+      "description": "STEM Merit Foundation open grant catalog and deterministic eligibility criteria peer.",
+      "tags": [
+        "agentified-website",
+        "stem-grants",
+        "open-criteria"
+      ],
+      "sample_queries": [
+        "List all STEM grants and their GPA, major, and income tier criteria",
+        "Which STEM grants support CS majors?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Leaf peer: exposes read-only grant criteria over bridge and initiates no outbound peer calls."
+  },
+  "agent_mcp": {
+    "protocol": "aidbridge-agent-mcp/v1",
+    "network": "stem_grant_peer",
+    "front_man": "stem_grant_assistant",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#1d4ed8"
+  },
+  "linking": {
+    "protocol": "aidbridge-link/v1",
+    "exports": [
+      {
+        "network": "stem_grant_peer",
+        "front_man": "stem_grant_assistant",
+        "aliases": [
+          "stem_grant_peer",
+          "stem_grant_assistant"
+        ],
+        "url": "stem_grant_peer"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "list_programs",
+      "create_application_draft"
+    ]
+  }
+}

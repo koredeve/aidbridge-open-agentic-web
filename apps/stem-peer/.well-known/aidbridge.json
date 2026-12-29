@@ -1,0 +1,18 @@
+{
+  "protocol": "aidbridge-link/v1",
+  "exports": [
+    {
+      "network": "stem_grant_peer",
+      "front_man": "stem_grant_assistant",
+      "aliases": [
+        "stem_grant_peer",
+        "stem_grant_assistant"
+      ],
+      "url": "stem_grant_peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

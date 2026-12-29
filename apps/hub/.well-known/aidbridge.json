@@ -1,0 +1,31 @@
+{
+  "protocol": "aidbridge-link/v1",
+  "exports": [
+    {
+      "network": "aidbridge_hub",
+      "front_man": "aidbridge_concierge",
+      "aliases": [
+        "aidbridge_hub",
+        "aidbridge_concierge"
+      ],
+      "url": "aidbridge_hub"
+    }
+  ],
+  "imports": [
+    {
+      "network": "stem_grant_peer",
+      "origin": "https://stem-peer.vercel.app",
+      "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
+      "url": "https://stem-peer.vercel.app/stem_grant_peer"
+    },
+    {
+      "network": "housing_aid_peer",
+      "origin": "https://housing-peer.vercel.app",
+      "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
+      "url": "https://housing-peer.vercel.app/housing_aid_peer"
+    }
+  ],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

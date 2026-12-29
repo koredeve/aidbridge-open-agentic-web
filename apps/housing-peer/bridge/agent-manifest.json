@@ -1,0 +1,11 @@
+{
+  "networks": [
+    {
+      "name": "housing_aid_peer"
+    }
+  ],
+  "actions": {
+    "version": 1,
+    "module": "./bridge-actions.js"
+  }
+}

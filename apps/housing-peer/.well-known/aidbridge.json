@@ -1,0 +1,18 @@
+{
+  "protocol": "aidbridge-link/v1",
+  "exports": [
+    {
+      "network": "housing_aid_peer",
+      "front_man": "housing_aid_assistant",
+      "aliases": [
+        "housing_aid_peer",
+        "housing_aid_assistant"
+      ],
+      "url": "housing_aid_peer"
+    }
+  ],
+  "imports": [],
+  "link_updates": {
+    "mode": "browser-local"
+  }
+}

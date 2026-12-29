@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AidBridge — Zero-Leak Student Grant &amp; Stipend Hub</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div>
+          <span class="eyebrow">Open Agentic Web • Privacy-Preserving Peer Mesh</span>
+          <h1>AidBridge Student Hub</h1>
+          <p class="sub">
+            Match against independent scholarship &amp; housing peer sites locally in your browser.
+            Sensitive GPA and income stay inside <code>sly_data</code>—never sent to the LLM or peer sites.
+          </p>
+        </div>
+        <div class="header-badges">
+          <span class="pill">2 Linked Peers</span>
+          <span class="pill pill-green">sly_data Isolated</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="container split-layout">
+      <!-- LEFT PANE: Vault, Consent Gate, Matched Grants -->
+      <section class="left-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>1. Local Student Privacy Vault (<code>sly_data</code>)</h2>
+            <div class="btn-row">
+              <button type="button" id="btn-sample-vault" class="btn-ghost">Load Sample Profile</button>
+              <button type="button" id="btn-clear-vault" class="btn-ghost">Clear</button>
+            </div>
+          </div>
+          <p class="muted">
+            Stored only in browser session memory. The LLM only sees boolean flags (e.g. <code>gpa: true</code>), never your numbers.
+          </p>
+
+          <form id="vault-form" class="vault-grid">
+            <label>
+              GPA (0.0 – 4.0)
+              <input id="v-gpa" type="number" step="0.01" min="0" max="4" placeholder="e.g. 3.65" />
+            </label>
+            <label>
+              Household Income (USD/yr)
+              <input id="v-income" type="number" step="500" min="0" placeholder="e.g. 42000" />
+              <span id="income-tier-preview" class="tier-chip">Auto-downgrades to: unspecified</span>
+            </label>
+            <label>
+              Major
+              <select id="v-major">
+                <option value="">Select major...</option>
+                <option value="CS">Computer Science (CS)</option>
+                <option value="EE">Electrical Engineering (EE)</option>
+                <option value="BIO">Bioengineering (BIO)</option>
+                <option value="MATH">Applied Math (MATH)</option>
+              </select>
+            </label>
+            <label>
+              Region
+              <select id="v-region">
+                <option value="">Select region...</option>
+                <option value="US">United States (US)</option>
+                <option value="CA">Canada (CA)</option>
+                <option value="NG">Nigeria (NG)</option>
+                <option value="EU">European Union (EU)</option>
+                <option value="GLOBAL">Global</option>
+              </select>
+            </label>
+            <label class="check-row">
+              <input id="v-first-gen" type="checkbox" />
+              <span>First-generation university student</span>
+            </label>
+          </form>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>2. Scoped Consent Gate</h2>
+            <button type="button" id="btn-run-local-match" class="btn-primary">
+              Fetch Peer Criteria &amp; Match Locally
+            </button>
+          </div>
+          <oaw-consent-gate id="consent-gate"></oaw-consent-gate>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>3. Matched Grants &amp; Saved Checklist</h2>
+            <button type="button" id="btn-export-checklist" class="btn-secondary">
+              Export Checklist (.md)
+            </button>
+          </div>
+
+          <div id="matches-empty" class="muted">
+            Fill your vault and click <strong>Fetch Peer Criteria &amp; Match Locally</strong> (or ask the assistant on the right).
+          </div>
+          <div id="matches-list" class="cards"></div>
+
+          <div class="saved-section">
+            <h3>Pinned Application Checklist (<span id="saved-count">0</span>)</h3>
+            <ul id="saved-list" class="saved-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT PANE: Assistant + Live Leak Inspector -->
+      <aside class="right-pane">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>AidBridge Agent Assistant</h2>
+            <button type="button" id="btn-dryrun-llm-audit" class="btn-ghost" title="Simulate an LLM payload check without an API key">
+              Dry-Run Leak Check
+            </button>
+          </div>
+          <p class="muted">
+            Delegates to <code>stem_grant_peer</code> and <code>housing_aid_peer</code> using non-PII requests (&lt;140 chars), then evaluates locally.
+          </p>
+          <div id="assistant-root" class="assistant-root">
+            <p id="assistant-status" role="status" class="muted">Connecting assistant…</p>
+            <div id="agent-app">
+              <div data-ns-slot="header"></div>
+              <div class="assistant-panels">
+                <div data-ns-slot="chat"></div>
+                <div data-ns-slot="agents"></div>
+              </div>
+              <div data-ns-slot="settings"></div>
+            </div>
+          </div>
+        </div>
+
+        <oaw-leak-inspector id="leak-inspector"></oaw-leak-inspector>
+      </aside>
+    </main>
+
+    <script type="module" src="./site.js"></script>
+  </body>
+</html>

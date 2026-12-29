@@ -1,0 +1,96 @@
+{
+  "brand": "AidBridge Student Hub",
+  "networks": [
+    {
+      "name": "aidbridge_hub",
+      "front_man": "aidbridge_concierge",
+      "hocon": "./aidbridge_hub.network.json",
+      "description": "AidBridge zero-leak student grant & housing stipend matching hub powered by @oaw/sly-consent-vault.",
+      "tags": [
+        "agentified-website",
+        "privacy-vault",
+        "sly-data",
+        "student-aid"
+      ],
+      "sample_queries": [
+        "Check my local vault fields and match eligible STEM grants and housing stipends",
+        "Export my matched aid checklist as Markdown"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "https://stem-peer.vercel.app",
+    "https://housing-peer.vercel.app"
+  ],
+  "peer_policy": {
+    "mode": "allowlist",
+    "require_user_confirmation": true,
+    "max_request_chars": 140
+  },
+  "agent_mcp": {
+    "protocol": "aidbridge-agent-mcp/v1",
+    "network": "aidbridge_hub",
+    "front_man": "aidbridge_concierge",
+    "available": false,
+    "reason": "This is a static bundle; a public MCP facade requires an application host."
+  },
+  "theme": {
+    "primary": "#0f766e"
+  },
+  "linking": {
+    "protocol": "aidbridge-link/v1",
+    "exports": [
+      {
+        "network": "aidbridge_hub",
+        "front_man": "aidbridge_concierge",
+        "aliases": [
+          "aidbridge_hub",
+          "aidbridge_concierge"
+        ],
+        "url": "aidbridge_hub"
+      }
+    ],
+    "imports": [
+      {
+        "network": "stem_grant_peer",
+        "origin": "https://stem-peer.vercel.app",
+        "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
+        "url": "https://stem-peer.vercel.app/stem_grant_peer"
+      },
+      {
+        "network": "housing_aid_peer",
+        "origin": "https://housing-peer.vercel.app",
+        "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
+        "url": "https://housing-peer.vercel.app/housing_aid_peer"
+      }
+    ],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_vault_schema",
+      "evaluate_matches",
+      "save_match_card",
+      "export_checklist"
+    ]
+  },
+  "links": "./links.json"
+}

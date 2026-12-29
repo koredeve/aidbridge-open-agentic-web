@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>STEM Merit Foundation — Open Grant Peer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <div>
+          <span class="eyebrow">Independent OAW Peer Origin</span>
+          <h1>STEM Merit Foundation</h1>
+          <p class="sub">
+            Transparent STEM research &amp; tuition grants. Criteria are published openly for browser-local eligibility checks.
+          </p>
+        </div>
+        <div class="pill">Read Bridge: Enabled</div>
+      </div>
+    </header>
+
+    <main class="container main-grid">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Open Grant Programs</h2>
+          <label class="filter-lbl">
+            Filter Major:
+            <select id="major-filter">
+              <option value="all">All Majors</option>
+              <option value="CS">Computer Science (CS)</option>
+              <option value="EE">Electrical Engineering (EE)</option>
+              <option value="BIO">Bioengineering (BIO)</option>
+              <option value="MATH">Applied Math (MATH)</option>
+            </select>
+          </label>
+        </div>
+        <div id="programs-list" class="cards"></div>
+      </section>
+
+      <aside class="panel">
+        <h2>Start Application Draft (Local Origin Only)</h2>
+        <p class="muted">
+          Draft creation stays strictly on this foundation's site and requires your confirmation.
+        </p>
+        <form id="draft-form" class="draft-form">
+          <label>
+            Program ID
+            <select id="draft-program-id" required></select>
+          </label>
+          <label>
+            Applicant Initials (2–4 chars)
+            <input id="draft-initials" type="text" minlength="2" maxlength="4" placeholder="e.g. A.K." required />
+          </label>
+          <button type="submit" class="btn-primary">Create Local Draft</button>
+        </form>
+        <div id="draft-result" class="draft-result" hidden></div>
+
+        <hr class="sep" />
+        <section id="oaw-assistant-mount" class="assistant-box">
+          <h3>STEM Foundation Assistant</h3>
+          <p class="muted">Uses your browser's BYOK/Otari settings once <code>./runtime/</code> is mounted.</p>
+          <div id="assistant-root"></div>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="./site.js"></script>
+  </body>
+</html>
