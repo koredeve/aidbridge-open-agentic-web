@@ -842,24 +842,24 @@ export class OawLeakInspector extends HTMLElement {
         .status-tag { font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; font-variant-numeric: tabular-nums; }
         .status-tag.ok { background: #052e16; color: #bbf7d0; border: 1px solid #16a34a; }
         .status-tag.alert { background: #450a0a; color: #fecaca; border: 1px solid #dc2626; }
-        .grid { display: grid; grid-template-columns: minmax(170px, 0.9fr) 1.6fr; gap: 14px; padding: 16px; }
-        @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
-        .col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; }
+        .grid { display: grid; grid-template-columns: minmax(150px, 0.85fr) minmax(0, 1.6fr); gap: 14px; padding: 16px; }
+        @media (max-width: 720px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+        .col { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px; min-width: 0; overflow: hidden; }
         .col h4 { margin: 0 0 8px 0; font-size: 12px; font-weight: 700; color: #334155; }
         ul { list-style: none; padding: 0; margin: 0; font-size: 12px; font-variant-numeric: tabular-nums; }
         li { padding: 5px 0; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; gap: 8px; }
         li:last-child { border-bottom: none; }
         code { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; }
-        .trace { border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 12px; background: #fff; border: 1px solid #cbd5e1; }
+        .trace { border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; font-size: 12px; background: #fff; border: 1px solid #cbd5e1; min-width: 0; }
         .trace:last-child { margin-bottom: 0; }
         .trace.good { border-color: #bbf7d0; background: #fcfefd; }
         .trace.blocked { border-color: #fdba74; background: #fffbeb; }
         .trace.bad { border-color: #fecaca; background: #fef2f2; }
-        .trace-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: #0f172a; }
+        .trace-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: #0f172a; flex-wrap: wrap; }
         .ts { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: #64748b; font-variant-numeric: tabular-nums; }
-        .trace-target { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: #475569; margin: 3px 0 6px; word-break: break-all; }
-        .trace-body { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: #334155; background: #f1f5f9; padding: 7px 8px; border-radius: 6px; max-height: 82px; overflow: auto; }
-        .trace-foot { margin-top: 6px; font-weight: 600; font-size: 11px; color: #15803d; }
+        .trace-target { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: #475569; margin: 3px 0 6px; overflow-wrap: anywhere; word-break: break-word; }
+        .trace-body { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 11px; color: #334155; background: #f1f5f9; padding: 7px 8px; border-radius: 6px; max-height: 82px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+        .trace-foot { margin-top: 6px; font-weight: 600; font-size: 11px; color: #15803d; overflow-wrap: anywhere; }
         .trace.blocked .trace-foot { color: #b45309; }
         .trace.bad .trace-foot { color: #b91c1c; }
         .empty { font-size: 12px; color: #64748b; padding: 8px 0; line-height: 1.5; }
