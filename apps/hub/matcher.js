@@ -192,7 +192,9 @@ export function normalizeIncomeTier(slyData = {}) {
 export const GPA_BAND_MIN = {
   band_3_7_plus: 3.7,
   "band_3.7_plus": 3.7,
+  "band_3.5_to_3.69": 3.5,
   "band_3.3_to_3.69": 3.3,
+  "band_3.3_to_3.49": 3.3,
   "band_3.0_to_3.29": 3.0,
   "band_under_3.0": 2.5,
 };

@@ -20,7 +20,8 @@ const DEFAULT_DOWNGRADERS = {
     const n = Number(val);
     if (!Number.isFinite(n) || n < 0) return { key: "gpa_band", value: "unspecified" };
     if (n >= 3.7) return { key: "gpa_band", value: "band_3.7_plus" };
-    if (n >= 3.3) return { key: "gpa_band", value: "band_3.3_to_3.69" };
+    if (n >= 3.5) return { key: "gpa_band", value: "band_3.5_to_3.69" };
+    if (n >= 3.3) return { key: "gpa_band", value: "band_3.3_to_3.49" };
     if (n >= 3.0) return { key: "gpa_band", value: "band_3.0_to_3.29" };
     return { key: "gpa_band", value: "band_under_3.0" };
   },
