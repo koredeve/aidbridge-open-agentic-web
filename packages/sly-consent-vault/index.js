@@ -312,6 +312,9 @@ export class OawConsentGate extends HTMLElement {
     }
     this._currentRequest = req;
     this._renderPrompt(req);
+    if (typeof this.scrollIntoView === "function") {
+      this.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
     return new Promise((resolve) => {
       this._pendingResolve = resolve;
     });
