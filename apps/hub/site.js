@@ -212,7 +212,10 @@ export async function probePeerMesh() {
           wellKnown = await wkRes.json();
         }
       } catch (err) {
-        errorNote = err?.message || "CORS / network unavailable";
+        const msg = err?.message || "";
+        errorNote = /failed to fetch/i.test(msg)
+          ? "CORS / auth pending"
+          : msg || "CORS / network unavailable";
       }
 
       const latencyMs = Math.max(1, Math.round(nowMs() - started));
@@ -248,6 +251,45 @@ export async function probePeerMesh() {
   }
 
   return results;
+}
+
+function renderInitialPeerMeshPlaceholder() {
+  const container = document.getElementById("peer-mesh-list");
+  if (!container || peerMeshState.length) return;
+  const defaults = [
+    {
+      network: "stem_grant_peer",
+      brand: "STEM Merit Foundation",
+      origin: FALLBACK_PEER_CATALOGS.stem.origin,
+    },
+    {
+      network: "housing_aid_peer",
+      brand: "Civic Housing Stipend Board",
+      origin: FALLBACK_PEER_CATALOGS.housing.origin,
+    },
+  ];
+  container.innerHTML = defaults
+    .map(
+      (p) => `
+      <div class="peer-row" data-peer="${escapeHtml(p.network)}">
+        <div class="peer-row-top">
+          <div>
+            <div class="peer-brand">${escapeHtml(p.brand)}</div>
+            <a class="peer-origin" href="${escapeHtml(p.origin)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.origin)} ↗</a>
+          </div>
+          <div class="peer-status-group">
+            <span class="status-badge is-warn">Probing CORS…</span>
+          </div>
+        </div>
+        <div class="peer-meta-line">
+          <span><strong>agentTools:</strong> <code>probing manifest…</code></span>
+          <span aria-hidden="true">·</span>
+          <span><strong>peer_policy:</strong> <code>closed</code></span>
+        </div>
+      </div>
+    `
+    )
+    .join("");
 }
 
 function renderPeerMesh(results) {
@@ -504,7 +546,7 @@ export const App = {
 };
 
 // --- Zero-Latency What-If Privacy Simulator ---
-function syncWhatIfControlsFromVault() {
+function syncWhatIfControlsFromVault({ reveal = true } = {}) {
   const simBar = document.getElementById("whatif-bar");
   const gpaSlider = document.getElementById("sim-gpa");
   const incSlider = document.getElementById("sim-income");
@@ -525,7 +567,7 @@ function syncWhatIfControlsFromVault() {
   const tier = downgradeIncomeToTier(incVal);
   if (tierOut) tierOut.textContent = INCOME_TIER_LABEL[tier] || "Unspecified";
 
-  simBar.hidden = false;
+  if (reveal) simBar.hidden = false;
 }
 
 function updateWhatIfTelemetry(scored, evalMs, isWhatIf) {
@@ -699,6 +741,23 @@ function syncFormToVault() {
   }
 }
 
+async function loadRuntimeBoot(siteBase) {
+  const baseUrl = new URL("runtime/index.js", siteBase).href;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const targetUrl = attempt === 0 ? baseUrl : `${baseUrl}?retry=${attempt}&t=${Date.now()}`;
+      return await import(targetUrl);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function mountRuntimeIfPresent() {
   const status = document.getElementById("assistant-status");
   const appEl = document.getElementById("agent-app");
@@ -706,7 +765,7 @@ async function mountRuntimeIfPresent() {
 
   const siteBase = new URL("./", import.meta.url).href;
   try {
-    const { boot } = await import("./runtime/index.js");
+    const { boot } = await loadRuntimeBoot(siteBase);
     await boot("#agent-app", {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
@@ -722,6 +781,7 @@ function initDom() {
   const form = document.getElementById("vault-form");
   if (!form) return;
 
+  // Synchronously hydrate Shadow DOM widgets, trace timeline, checklist, What-If controls, and peer cards
   const gate = getConsentGate();
   const inspector = getLeakInspector();
   if (gate) gate.vault = vault;
@@ -730,8 +790,10 @@ function initDom() {
     inspector.attachVault(vault);
   }
 
+  renderInitialPeerMeshPlaceholder();
   renderProtocolTrace();
   renderSavedMatches();
+  syncWhatIfControlsFromVault({ reveal: false });
 
   form.addEventListener("input", syncFormToVault);
   form.addEventListener("change", syncFormToVault);
@@ -807,26 +869,16 @@ function initDom() {
     }
   });
 
-  document.getElementById("btn-download-audit")?.addEventListener("click", () => {
-    if (!inspector || typeof inspector.exportAuditReceipt !== "function") return;
-    const receipt = inspector.exportAuditReceipt({ triggerDownload: true });
-    if (defenseResultEl) {
-      defenseResultEl.hidden = false;
-      defenseResultEl.className = "defense-banner is-verified";
-      defenseResultEl.innerHTML = `
-        <strong>Privacy Audit Receipt Exported (.json)</strong>
-        <p>
-          Verdict: <code>${escapeHtml(receipt.verdict)}</code> ·
-          ${escapeHtml(receipt.summary.total_traces)} trace(s),
-          ${escapeHtml(receipt.summary.blocked_attempts)} attack(s) blocked,
-          0 raw PII values serialized.
-        </p>
-      `;
-    }
-  });
-
-  probePeerMesh();
-  mountRuntimeIfPresent();
+  // Kick off background CORS probes and OAW runtime boot without blocking first paint or interactive DOM
+  const startAsyncServices = () => {
+    void probePeerMesh();
+    void mountRuntimeIfPresent();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => setTimeout(startAsyncServices, 0));
+  } else {
+    setTimeout(startAsyncServices, 0);
+  }
 }
 
 if (typeof document !== "undefined") {

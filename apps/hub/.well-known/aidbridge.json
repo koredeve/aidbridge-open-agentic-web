@@ -14,15 +14,15 @@
   "imports": [
     {
       "network": "stem_grant_peer",
-      "origin": "https://stem-peer.vercel.app",
-      "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
-      "url": "https://stem-peer.vercel.app/stem_grant_peer"
+      "origin": "https://aidbridge-stem.vercel.app",
+      "manifest": "https://aidbridge-stem.vercel.app/agent-manifest.json",
+      "url": "https://aidbridge-stem.vercel.app/stem_grant_peer"
     },
     {
       "network": "housing_aid_peer",
-      "origin": "https://housing-peer.vercel.app",
-      "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
-      "url": "https://housing-peer.vercel.app/housing_aid_peer"
+      "origin": "https://aidbridge-housing.vercel.app",
+      "manifest": "https://aidbridge-housing.vercel.app/agent-manifest.json",
+      "url": "https://aidbridge-housing.vercel.app/housing_aid_peer"
     }
   ],
   "link_updates": {

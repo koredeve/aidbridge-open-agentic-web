@@ -249,24 +249,43 @@ function renderDraftError(message) {
   out.innerHTML = `<strong>Validation Error:</strong> ${escapeHtml(message)}`;
 }
 
+async function loadRuntimeBoot(siteBase) {
+  const baseUrl = new URL("runtime/index.js", siteBase).href;
+  let lastErr = null;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const targetUrl = attempt === 0 ? baseUrl : `${baseUrl}?retry=${attempt}&t=${Date.now()}`;
+      return await import(targetUrl);
+    } catch (err) {
+      lastErr = err;
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 async function mountRuntimeIfPresent() {
   const mount = document.getElementById("assistant-root");
   if (!mount) return;
-  mount.innerHTML = `
-    <p id="assistant-status" role="status" class="muted">Connecting assistant…</p>
-    <div id="agent-app">
-      <div data-ns-slot="header"></div>
-      <div class="assistant-panels">
-        <div data-ns-slot="chat"></div>
-        <div data-ns-slot="agents"></div>
+  if (!mount.querySelector("#agent-app")) {
+    mount.innerHTML = `
+      <p id="assistant-status" role="status" class="muted">Connecting assistant…</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
       </div>
-      <div data-ns-slot="settings"></div>
-    </div>
-  `;
+    `;
+  }
   const status = document.getElementById("assistant-status");
   const siteBase = new URL("./", import.meta.url).href;
   try {
-    const { boot } = await import("./runtime/index.js");
+    const { boot } = await loadRuntimeBoot(siteBase);
     await boot("#agent-app", {
       originUrl: siteBase,
       sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
@@ -284,6 +303,7 @@ function initDom() {
   const formEl = document.getElementById("draft-form");
   if (!filterEl || !selectEl || !formEl) return;
 
+  // Synchronously hydrate catalog options, deep-link handoff banner, and grant cards
   selectEl.innerHTML = STEM_PROGRAMS.map(
     (p) =>
       `<option value="${escapeHtml(p.program_id)}">${escapeHtml(p.title)} ($${p.award_usd.toLocaleString()})</option>`
@@ -315,7 +335,15 @@ function initDom() {
     }
   });
 
-  mountRuntimeIfPresent();
+  // Boot OAW assistant asynchronously after synchronous first paint
+  const startRuntime = () => {
+    void mountRuntimeIfPresent();
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(() => setTimeout(startRuntime, 0));
+  } else {
+    setTimeout(startRuntime, 0);
+  }
 }
 
 if (typeof document !== "undefined") {

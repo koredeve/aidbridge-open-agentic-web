@@ -15,8 +15,8 @@
     "version": 1
   },
   "link_labels": {
-    "https://stem-peer.vercel.app/stem_grant_peer": "STEM Merit Foundation Peer",
-    "https://housing-peer.vercel.app/housing_aid_peer": "Civic Housing Stipend Board Peer"
+    "https://aidbridge-stem.vercel.app/stem_grant_peer": "STEM Merit Foundation Peer",
+    "https://aidbridge-housing.vercel.app/housing_aid_peer": "Civic Housing Stipend Board Peer"
   },
   "commondefs": {
     "replacement_strings": {
@@ -35,8 +35,8 @@
         "website_evaluate_matches",
         "website_save_match_card",
         "website_export_checklist",
-        "https://stem-peer.vercel.app/stem_grant_peer",
-        "https://housing-peer.vercel.app/housing_aid_peer"
+        "https://aidbridge-stem.vercel.app/stem_grant_peer",
+        "https://aidbridge-housing.vercel.app/housing_aid_peer"
       ]
     }
   ]
