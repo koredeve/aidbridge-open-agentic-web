@@ -9,10 +9,17 @@
     "node": ">=22.0.0"
   },
   "scripts": {
+    "dev": "npm run sync:vendor && node server.js",
+    "start": "node server.js",
+    "build": "npm run sync:vendor",
+    "lint": "node --check server.js && node --check apps/hub/matcher.js && node --check apps/hub/site.js && node --check apps/hub/site-actions.js && node --check apps/stem-peer/site.js && node --check apps/housing-peer/site.js && node --check packages/sly-consent-vault/index.js",
     "sync:vendor": "node -e \"import('node:fs').then(fs=>{fs.mkdirSync('apps/hub/vendor',{recursive:true});fs.copyFileSync('packages/sly-consent-vault/index.js','apps/hub/vendor/sly-consent-vault.js');console.log('Synced @oaw/sly-consent-vault -> apps/hub/vendor/sly-consent-vault.js');})\"",
     "test": "node --test packages/sly-consent-vault/test.mjs",
     "serve:stem": "npx --yes serve -l 4101 --cors apps/stem-peer",
     "serve:housing": "npx --yes serve -l 4102 --cors apps/housing-peer",
     "serve:hub": "npm run sync:vendor && npx --yes serve -l 4100 --cors apps/hub"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }

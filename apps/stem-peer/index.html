@@ -4,28 +4,62 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>STEM Merit Foundation — Open Grant Peer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="container topbar-inner">
-        <div>
-          <span class="eyebrow">Independent OAW Peer Origin</span>
-          <h1>STEM Merit Foundation</h1>
-          <p class="sub">
-            Transparent STEM research &amp; tuition grants. Criteria are published openly for browser-local eligibility checks.
-          </p>
+        <a href="./" class="brand-mark">STEM Merit Foundation</a>
+        <nav class="topnav" aria-label="Peer sections">
+          <a href="#section-programs">Open Grants</a>
+          <a href="#section-draft">Local Draft</a>
+          <a href="#oaw-assistant-mount">Peer Assistant</a>
+        </nav>
+        <div class="topbar-cta">
+          <a href="#section-draft" class="btn-primary">Start Local Draft</a>
         </div>
-        <div class="pill">Read Bridge: Enabled</div>
       </div>
     </header>
 
+    <section class="hero-strip">
+      <div class="container hero-inner">
+        <div>
+          <p class="hero-kicker">Independent Open Agentic Web Peer · stem_grant_peer</p>
+          <h1>Open STEM Research &amp; Tuition Grants</h1>
+          <p class="hero-sub">
+            Transparent eligibility criteria published over CORS via <code>bridge</code> for browser-local evaluation.
+            Application drafts stay strictly on this foundation's origin—no student PII is ever collected from peer hubs.
+          </p>
+        </div>
+        <dl class="hero-facts">
+          <div>
+            <dt>Read Bridge</dt>
+            <dd>list_programs (CORS *)</dd>
+          </div>
+          <div>
+            <dt>Write Scope</dt>
+            <dd>local-only Draft</dd>
+          </div>
+          <div>
+            <dt>Open Programs</dt>
+            <dd>5 Active Grants</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
     <main class="container main-grid">
-      <section class="panel">
+      <section id="section-programs" class="panel">
         <div class="panel-head">
           <h2>Open Grant Programs</h2>
           <label class="filter-lbl">
-            Filter Major:
+            Filter Major
             <select id="major-filter">
               <option value="all">All Majors</option>
               <option value="CS">Computer Science (CS)</option>
@@ -38,27 +72,29 @@
         <div id="programs-list" class="cards"></div>
       </section>
 
-      <aside class="panel">
-        <h2>Start Application Draft (Local Origin Only)</h2>
-        <p class="muted">
-          Draft creation stays strictly on this foundation's site and requires your confirmation.
-        </p>
-        <form id="draft-form" class="draft-form">
-          <label>
-            Program ID
-            <select id="draft-program-id" required></select>
-          </label>
-          <label>
-            Applicant Initials (2–4 chars)
-            <input id="draft-initials" type="text" minlength="2" maxlength="4" placeholder="e.g. A.K." required />
-          </label>
-          <button type="submit" class="btn-primary">Create Local Draft</button>
-        </form>
-        <div id="draft-result" class="draft-result" hidden></div>
+      <aside class="sidebar">
+        <section id="section-draft" class="panel">
+          <h2>Start Application Draft (Local Origin Only)</h2>
+          <p class="muted">
+            Draft creation stays strictly on this foundation's site and requires your direct confirmation.
+          </p>
+          <div id="handoff-banner" class="handoff-banner" hidden></div>
+          <form id="draft-form" class="draft-form">
+            <label>
+              Grant Program
+              <select id="draft-program-id" required></select>
+            </label>
+            <label>
+              Applicant Initials (2–6 chars)
+              <input id="draft-initials" type="text" minlength="2" maxlength="6" placeholder="e.g. OQ" required />
+            </label>
+            <button type="submit" class="btn-primary">Create Local Draft</button>
+          </form>
+          <div id="draft-result" class="draft-result" hidden></div>
+        </section>
 
-        <hr class="sep" />
-        <section id="oaw-assistant-mount" class="assistant-box">
-          <h3>STEM Foundation Assistant</h3>
+        <section id="oaw-assistant-mount" class="panel">
+          <h2>STEM Foundation Assistant</h2>
           <p class="muted">Uses your browser's BYOK/Otari settings once <code>./runtime/</code> is mounted.</p>
           <div id="assistant-root"></div>
         </section>

@@ -9,7 +9,7 @@ import { AgentNetwork, validateNetwork, parseExternalAgent, redactSlyData, ChatM
 import { LlmClient } from "./llm.js";
 import { ToolSandbox } from "./sandbox.js";
 import { TraceBus } from "./trace.js";
-import { fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
+import { credentialsForUrl, fetchManifest, fetchText, resolveUrl, RemoteRegistry } from "./remote.js";
 import { DeadlineClock, runAgent, toolFailure } from "./runner.js";
 import { McpClient } from "./mcp.js";
 import { fallbackModel, normalizeModelName } from "./model.js";
@@ -41,7 +41,8 @@ function sameRouter(left, right) {
 export async function isPublishedMockRouter(router, fetchImpl = fetch) {
   try {
     const url = new URL(router);
-    const response = await fetchImpl(`${url.origin}/agent-manifest.json`, { cache: "no-store", credentials: "omit" });
+    const manifestUrl = `${url.origin}/agent-manifest.json`;
+    const response = await fetchImpl(manifestUrl, { cache: "no-store", credentials: credentialsForUrl(manifestUrl) });
     if (!response.ok) return false;
     const manifest = await response.json();
     const declared = manifest?.llm_router || {};
@@ -300,7 +301,8 @@ export class Engine {
 
   async _loadPublishedLinks(base, networkName) {
     try {
-      const resp = await fetch(resolveUrl(base, "/links.json"), { cache: "no-store", credentials: "omit" });
+      const linksUrl = resolveUrl(base, "/links.json");
+      const resp = await fetch(linksUrl, { cache: "no-store", credentials: credentialsForUrl(linksUrl) });
       if (!resp.ok) return {};
       const doc = await resp.json();
       return doc?.networks?.[networkName] || {};

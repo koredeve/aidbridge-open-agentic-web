@@ -4,29 +4,62 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Civic Housing Stipend Board — Open Agentic Web Peer</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
     <header class="topbar">
       <div class="container topbar-inner">
-        <div>
-          <span class="eyebrow">Open Agentic Web • Independent Peer Site</span>
-          <h1>Civic Housing Stipend Board</h1>
-          <p class="sub">
-            Public housing &amp; relocation micro-stipends. Exposes read-only eligibility criteria via
-            <code>bridge</code> without collecting student PII.
-          </p>
+        <a href="./" class="brand-mark">Civic Housing Stipend Board</a>
+        <nav class="topnav" aria-label="Peer sections">
+          <a href="#section-stipends">Stipends</a>
+          <a href="#section-draft">Local Draft</a>
+          <a href="#section-assistant">Peer Assistant</a>
+        </nav>
+        <div class="topbar-cta">
+          <a href="#section-draft" class="btn-primary">Start Local Draft</a>
         </div>
-        <span class="pill">housing_aid_peer</span>
       </div>
     </header>
 
+    <section class="hero-strip">
+      <div class="container hero-inner">
+        <div>
+          <p class="hero-kicker">Independent Open Agentic Web Peer · housing_aid_peer</p>
+          <h1>Public Housing &amp; Relocation Micro-Stipends</h1>
+          <p class="hero-sub">
+            Exposes read-only eligibility thresholds over CORS via <code>bridge</code> without collecting student PII.
+            Local draft creation remains isolated on this board's origin.
+          </p>
+        </div>
+        <dl class="hero-facts">
+          <div>
+            <dt>Read Bridge</dt>
+            <dd>list_stipends (CORS *)</dd>
+          </div>
+          <div>
+            <dt>Write Scope</dt>
+            <dd>local-only Draft</dd>
+          </div>
+          <div>
+            <dt>Open Stipends</dt>
+            <dd>5 Active Funds</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
     <main class="container layout">
-      <section class="panel">
+      <section id="section-stipends" class="panel">
         <div class="panel-head">
           <h2>Available Housing Stipends</h2>
           <label class="filter-label">
-            Region:
+            Region
             <select id="region-filter">
               <option value="all">All Regions</option>
               <option value="US">US</option>
@@ -41,9 +74,10 @@
       </section>
 
       <aside class="sidebar">
-        <section class="panel">
+        <section id="section-draft" class="panel">
           <h2>Start a Local Stipend Draft</h2>
           <p class="muted">Creates a local draft token on this origin only (no PII sent to peers).</p>
+          <div id="handoff-banner" class="handoff-banner" hidden></div>
           <form id="stipend-form" class="draft-form">
             <label>
               Stipend Program
@@ -58,7 +92,7 @@
           <div id="draft-result" class="draft-result" hidden></div>
         </section>
 
-        <section class="panel">
+        <section id="section-assistant" class="panel">
           <h2>Peer Agent Assistant</h2>
           <div id="assistant-root"></div>
         </section>

@@ -3,87 +3,15 @@ import {
   OawConsentGate,
   OawLeakInspector,
 } from "./vendor/sly-consent-vault.js";
+import {
+  FALLBACK_PEER_CATALOGS,
+  INCOME_TIER_LABEL,
+  buildNonPiiPeerQuery,
+  downgradeIncomeToTier,
+  scoreCriteriaLocally,
+} from "./matcher.js";
 
-const INCOME_TIER_RANK = {
-  tier_1_under_30k: 1,
-  tier_2_30k_to_60k: 2,
-  tier_3_60k_to_100k: 3,
-  tier_4_over_100k: 4,
-};
-
-// Public fallback criteria used ONLY if cross-origin peers are offline/not yet deployed.
-const FALLBACK_PEER_CATALOGS = {
-  stem: {
-    origin: "https://stem-peer.vercel.app",
-    items: [
-      {
-        program_id: "stem-cs-fellow-2027",
-        title: "Ada Lovelace Computing Fellowship",
-        provider: "STEM Merit Foundation",
-        min_gpa: 3.5,
-        allowed_majors: ["CS", "MATH"],
-        max_income_tier: "tier_3_60k_to_100k",
-        regions: ["US", "CA", "NG", "EU", "GLOBAL"],
-        requires_first_gen: false,
-        award_usd: 4500,
-        deadline: "2027-03-15",
-      },
-      {
-        program_id: "stem-lab-bridge-2027",
-        title: "Open Hardware & Bio Lab Research Micro-Grant",
-        provider: "STEM Merit Foundation",
-        min_gpa: 3.2,
-        allowed_majors: ["CS", "EE", "BIO"],
-        max_income_tier: "tier_4_over_100k",
-        regions: ["US", "EU", "NG", "GLOBAL"],
-        requires_first_gen: false,
-        award_usd: 2000,
-        deadline: "2027-04-01",
-      },
-      {
-        program_id: "stem-firstgen-launch-2027",
-        title: "First-Gen STEM Launch Scholarship",
-        provider: "STEM Merit Foundation",
-        min_gpa: 3.0,
-        allowed_majors: ["CS", "EE", "BIO", "MATH"],
-        max_income_tier: "tier_2_30k_to_60k",
-        regions: ["US", "CA", "NG", "GLOBAL"],
-        requires_first_gen: true,
-        award_usd: 6000,
-        deadline: "2027-02-28",
-      },
-    ],
-  },
-  housing: {
-    origin: "https://housing-peer.vercel.app",
-    items: [
-      {
-        stipend_id: "housing-campus-relocate-2027",
-        title: "Campus Relocation & Deposit Micro-Stipend",
-        provider: "Civic Housing Stipend Board",
-        min_gpa: 2.8,
-        allowed_majors: ["ALL"],
-        max_income_tier: "tier_2_30k_to_60k",
-        regions: ["US", "CA", "EU", "NG", "GLOBAL"],
-        requires_first_gen: false,
-        award_usd: 1500,
-        deadline: "2027-03-20",
-      },
-      {
-        stipend_id: "housing-firstgen-transit-2027",
-        title: "First-Gen Commuter & Dorm Stability Fund",
-        provider: "Civic Housing Stipend Board",
-        min_gpa: 2.5,
-        allowed_majors: ["ALL"],
-        max_income_tier: "tier_3_60k_to_100k",
-        regions: ["US", "NG", "GLOBAL"],
-        requires_first_gen: true,
-        award_usd: 1200,
-        deadline: "2027-04-10",
-      },
-    ],
-  },
-};
+export { scoreCriteriaLocally };
 
 export const vault = new SlyConsentVault({
   namespace: "aidbridge_student_v1",
@@ -92,6 +20,19 @@ export const vault = new SlyConsentVault({
 
 const savedMatches = [];
 let lastEvaluatedMatches = [];
+let lastCriteriaItems = [];
+let lastApprovedSlyData = null;
+let peerMeshState = [];
+let whatIfEvalCount = 0;
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
 
 function getConsentGate() {
   if (typeof document === "undefined") return null;
@@ -105,104 +46,265 @@ function getLeakInspector() {
   return document.getElementById("leak-inspector");
 }
 
-function normalizeIncomeTier(slyData) {
-  if (slyData.income_tier && INCOME_TIER_RANK[slyData.income_tier]) {
-    return slyData.income_tier;
-  }
-  if (slyData.income !== undefined) {
-    return vault.downgraders.income(slyData.income).value;
-  }
-  return null;
+function nowMs() {
+  return typeof performance !== "undefined" ? performance.now() : Date.now();
 }
 
-/**
- * Pure deterministic eligibility scorer.
- * Processes sly_data strictly in-memory and returns NO raw student values.
- */
-export function scoreCriteriaLocally(criteriaItems = [], slyData = {}) {
-  const gpa = slyData.gpa !== undefined ? Number(slyData.gpa) : null;
-  const incomeTier = normalizeIncomeTier(slyData);
-  const major = slyData.major ? String(slyData.major).toUpperCase() : null;
-  const region = slyData.region ? String(slyData.region).toUpperCase() : null;
-  const firstGen = Boolean(slyData.first_gen);
+// --- 4-Step OAW Protocol Trace Timeline ---
+const PROTOCOL_STEPS = [
+  {
+    id: "schema",
+    index: "01",
+    name: "get_vault_schema",
+    status: "idle",
+    detail: "Awaiting local schema check (boolean flags only, 0 raw PII).",
+    metric: "Pending",
+  },
+  {
+    id: "query",
+    index: "02",
+    name: "<140ch non-PII query",
+    status: "idle",
+    detail: "Outbound peer request strictly capped under 140 characters with 0 PII.",
+    metric: "Pending",
+  },
+  {
+    id: "criteria",
+    index: "03",
+    name: "public criteria JSON",
+    status: "idle",
+    detail: "Fetches open STEM & housing eligibility thresholds over CORS.",
+    metric: "Pending",
+  },
+  {
+    id: "consent_score",
+    index: "04",
+    name: "<oaw-consent-gate> local sly_data scoring",
+    status: "idle",
+    detail: "Scoped user approval followed by in-browser deterministic evaluation.",
+    metric: "Pending",
+  },
+];
 
-  return criteriaItems.map((item) => {
-    const id = item.program_id || item.stipend_id || item.id;
-    const minGpa = Number(item.min_gpa ?? 0);
-    const allowedMajors = (item.allowed_majors || ["ALL"]).map((m) => String(m).toUpperCase());
-    const maxTier = item.max_income_tier || "tier_4_over_100k";
-    const regions = (item.regions || ["GLOBAL"]).map((r) => String(r).toUpperCase());
-    const requiresFirstGen = Boolean(item.requires_first_gen);
-
-    const checks = {
-      gpa_ok: gpa !== null && Number.isFinite(gpa) ? gpa >= minGpa : false,
-      major_ok: allowedMajors.includes("ALL") || (major ? allowedMajors.includes(major) : false),
-      income_ok:
-        incomeTier && INCOME_TIER_RANK[incomeTier] && INCOME_TIER_RANK[maxTier]
-          ? INCOME_TIER_RANK[incomeTier] <= INCOME_TIER_RANK[maxTier]
-          : false,
-      region_ok: regions.includes("GLOBAL") || (region ? regions.includes(region) : false),
-      first_gen_ok: !requiresFirstGen || firstGen,
-    };
-
-    const eligible = Object.values(checks).every(Boolean);
-    const passedCount = Object.values(checks).filter(Boolean).length;
-
-    return {
-      grant_id: id,
-      title: item.title,
-      provider: item.provider || "Peer Opportunity",
-      peer_origin:
-        item.peer_origin ||
-        (String(id).startsWith("housing")
-          ? "https://housing-peer.vercel.app"
-          : "https://stem-peer.vercel.app"),
-      award_usd: Number(item.award_usd || 0),
-      deadline: item.deadline || "TBD",
-      eligible,
-      match_score: Math.round((passedCount / 5) * 100),
-      criteria_summary: eligible
-        ? "Meets all GPA, major, income-tier, and region thresholds."
-        : `Unmet checks: ${Object.entries(checks)
-            .filter(([, ok]) => !ok)
-            .map(([k]) => k.replace("_ok", ""))
-            .join(", ")}`,
-    };
-  });
+function updateProtocolStep(id, patch) {
+  const step = PROTOCOL_STEPS.find((s) => s.id === id);
+  if (!step) return;
+  Object.assign(step, patch);
+  renderProtocolTrace();
 }
 
-async function fetchPeerManifestsOrFallback() {
+function resetProtocolTrace() {
+  PROTOCOL_STEPS[0] = {
+    ...PROTOCOL_STEPS[0],
+    status: "idle",
+    detail: "Awaiting local schema check (boolean flags only, 0 raw PII).",
+    metric: "Pending",
+  };
+  PROTOCOL_STEPS[1] = {
+    ...PROTOCOL_STEPS[1],
+    status: "idle",
+    detail: "Outbound peer request strictly capped under 140 characters with 0 PII.",
+    metric: "Pending",
+  };
+  PROTOCOL_STEPS[2] = {
+    ...PROTOCOL_STEPS[2],
+    status: "idle",
+    detail: "Fetches open STEM & housing eligibility thresholds over CORS.",
+    metric: "Pending",
+  };
+  PROTOCOL_STEPS[3] = {
+    ...PROTOCOL_STEPS[3],
+    status: "idle",
+    detail: "Scoped user approval followed by in-browser deterministic evaluation.",
+    metric: "Pending",
+  };
+  renderProtocolTrace();
+}
+
+function renderProtocolTrace() {
+  const listEl = document.getElementById("protocol-trace-list");
+  if (!listEl) return;
+
+  const statusLabels = {
+    idle: "Idle",
+    active: "Running",
+    done: "Verified",
+    denied: "Denied",
+  };
+
+  listEl.innerHTML = PROTOCOL_STEPS.map(
+    (s) => `
+      <li class="trace-step is-${escapeHtml(s.status)}" data-step="${escapeHtml(s.id)}">
+        <div class="trace-step-head">
+          <span class="trace-index">${escapeHtml(s.index)}</span>
+          <strong class="trace-name">${escapeHtml(s.name)}</strong>
+          <span class="trace-status">${escapeHtml(statusLabels[s.status] || s.status)}</span>
+        </div>
+        <div class="trace-detail">${escapeHtml(s.detail)}</div>
+        <div class="trace-metric">${escapeHtml(s.metric)}</div>
+      </li>
+    `
+  ).join("");
+}
+
+// --- Live Cross-Origin Peer Mesh Prober ---
+async function loadPeerConfig() {
   let peers = {};
   try {
-    const res = await fetch("./links.json");
+    const res = await fetch("./links.json", { cache: "no-store" });
     if (res.ok) {
       const data = await res.json();
       peers = data.peers || {};
     }
   } catch {
-    // Use fallback origins
+    // Use default Vercel origins
+  }
+  return [
+    {
+      key: "stem",
+      network: "stem_grant_peer",
+      fallbackBrand: "STEM Merit Foundation",
+      origin: (peers.stem_grant_peer?.origin || FALLBACK_PEER_CATALOGS.stem.origin).replace(/\/$/, ""),
+      fallbackItems: FALLBACK_PEER_CATALOGS.stem.items,
+    },
+    {
+      key: "housing",
+      network: "housing_aid_peer",
+      fallbackBrand: "Civic Housing Stipend Board",
+      origin: (peers.housing_aid_peer?.origin || FALLBACK_PEER_CATALOGS.housing.origin).replace(/\/$/, ""),
+      fallbackItems: FALLBACK_PEER_CATALOGS.housing.items,
+    },
+  ];
+}
+
+export async function probePeerMesh() {
+  const configs = await loadPeerConfig();
+  const container = document.getElementById("peer-mesh-list");
+  const summaryEl = document.getElementById("peer-mesh-summary");
+
+  if (container && !peerMeshState.length) {
+    container.innerHTML = `<div class="muted">Probing cross-origin peer manifests over CORS…</div>`;
   }
 
-  const stemOrigin = peers.stem_grant_peer?.origin || FALLBACK_PEER_CATALOGS.stem.origin;
-  const housingOrigin = peers.housing_aid_peer?.origin || FALLBACK_PEER_CATALOGS.housing.origin;
+  const results = await Promise.all(
+    configs.map(async (cfg) => {
+      const started = nowMs();
+      const manifestUrl = `${cfg.origin}/agent-manifest.json`;
+      const wellKnownUrl = `${cfg.origin}/.well-known/aidbridge-agent.json`;
+
+      let online = false;
+      let manifest = null;
+      let wellKnown = null;
+      let errorNote = "";
+
+      try {
+        const [mRes, wkRes] = await Promise.all([
+          fetch(manifestUrl, { mode: "cors", credentials: "omit", cache: "no-store" }),
+          fetch(wellKnownUrl, { mode: "cors", credentials: "omit", cache: "no-store" }).catch(() => null),
+        ]);
+        if (mRes.ok) {
+          manifest = await mRes.json();
+          online = true;
+        } else {
+          errorNote = `HTTP ${mRes.status}`;
+        }
+        if (wkRes && wkRes.ok) {
+          wellKnown = await wkRes.json();
+        }
+      } catch (err) {
+        errorNote = err?.message || "CORS / network unavailable";
+      }
+
+      const latencyMs = Math.max(1, Math.round(nowMs() - started));
+      return {
+        key: cfg.key,
+        network: cfg.network,
+        origin: cfg.origin,
+        brand: manifest?.brand || cfg.fallbackBrand,
+        online,
+        latencyMs,
+        agentTools: manifest?.actions?.agentTools || [],
+        peerPolicy: manifest?.peer_policy?.mode || "closed",
+        wellKnownVerified: Boolean(wellKnown?.protocol),
+        wellKnownProtocol: wellKnown?.protocol || "unavailable",
+        frontMan: manifest?.networks?.[0]?.front_man || wellKnown?.front_man || cfg.network,
+        errorNote,
+      };
+    })
+  );
+
+  peerMeshState = results;
+  renderPeerMesh(results);
+
+  if (summaryEl) {
+    const verifiedCount = results.filter((r) => r.online).length;
+    const avgLatency = Math.round(
+      results.reduce((s, r) => s + r.latencyMs, 0) / Math.max(1, results.length)
+    );
+    summaryEl.textContent =
+      verifiedCount === results.length
+        ? `${verifiedCount}/${results.length} peer origins Online · CORS Verified (avg ${avgLatency} ms)`
+        : `${verifiedCount}/${results.length} peer origins reachable over CORS · fallback criteria ready`;
+  }
+
+  return results;
+}
+
+function renderPeerMesh(results) {
+  const container = document.getElementById("peer-mesh-list");
+  if (!container) return;
+
+  container.innerHTML = results
+    .map((p) => {
+      const toolsText = p.agentTools.length ? p.agentTools.join(", ") : "fallback catalog";
+      const statusText = p.online ? "Online · CORS Verified" : `Offline · Fallback (${p.errorNote || "unreachable"})`;
+      const wkText = p.wellKnownVerified
+        ? `.well-known verified (${p.wellKnownProtocol})`
+        : ".well-known pending";
+      return `
+        <div class="peer-row ${p.online ? "peer-online" : "peer-offline"}" data-peer="${escapeHtml(p.network)}">
+          <div class="peer-row-top">
+            <div>
+              <div class="peer-brand">${escapeHtml(p.brand)}</div>
+              <a class="peer-origin" href="${escapeHtml(p.origin)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.origin)} ↗</a>
+            </div>
+            <div class="peer-status-group">
+              <span class="status-badge ${p.online ? "is-ok" : "is-warn"}">${escapeHtml(statusText)}</span>
+              <span class="mono-metric">${escapeHtml(p.latencyMs)} ms</span>
+            </div>
+          </div>
+          <div class="peer-meta-line">
+            <span><strong>agentTools:</strong> <code>${escapeHtml(toolsText)}</code></span>
+            <span aria-hidden="true">·</span>
+            <span><strong>peer_policy:</strong> <code>${escapeHtml(p.peerPolicy)}</code></span>
+            <span aria-hidden="true">·</span>
+            <span>${escapeHtml(wkText)}</span>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+async function fetchPeerManifestsOrFallback() {
+  const configs = await loadPeerConfig();
+  const probeResults = await probePeerMesh();
+  const byKey = new Map(probeResults.map((r) => [r.key, r]));
 
   const collected = [];
-  for (const [key, origin, fallback] of [
-    ["stem", stemOrigin, FALLBACK_PEER_CATALOGS.stem.items],
-    ["housing", housingOrigin, FALLBACK_PEER_CATALOGS.housing.items],
-  ]) {
-    let source = "fallback-demo";
-    try {
-      const mRes = await fetch(`${origin}/agent-manifest.json`, { mode: "cors" });
-      if (mRes.ok) source = "live-origin-verified";
-    } catch {
-      // Offline or not yet deployed
-    }
-    for (const item of fallback) {
-      collected.push({ ...item, peer_origin: origin, peer_source: source, category: key });
+  for (const cfg of configs) {
+    const probed = byKey.get(cfg.key);
+    const source = probed?.online ? "live-origin-verified" : "fallback-demo";
+    for (const item of cfg.fallbackItems) {
+      collected.push({
+        ...item,
+        peer_origin: cfg.origin,
+        peer_source: source,
+        category: cfg.key,
+      });
     }
   }
-  return collected;
+  return { collected, probeResults };
 }
 
 export const App = {
@@ -217,8 +319,56 @@ export const App = {
 
     async evaluateMatches({ criteria_items = [], require_consent = true } = {}) {
       const requestedFields = ["gpa", "income", "major", "region", "first_gen"];
-      let approvedSlyData = null;
+      resetProtocolTrace();
 
+      // Step 01: Inspect boolean-only vault schema
+      const schema = vault.getSchema();
+      const presentKeys = Object.entries(schema)
+        .filter(([, present]) => present)
+        .map(([k]) => k);
+      updateProtocolStep("schema", {
+        status: "done",
+        detail: `Inspected boolean flags only: { ${presentKeys.map((k) => `${k}: true`).join(", ") || "empty"} }`,
+        metric: `${presentKeys.length} fields flagged · 0 raw values exposed`,
+      });
+
+      // Step 02: Prepare <140-char non-PII public criteria query
+      const nonPiiQuery = buildNonPiiPeerQuery();
+      updateProtocolStep("query", {
+        status: "active",
+        detail: `Dispatching: "${nonPiiQuery}"`,
+        metric: `${nonPiiQuery.length}/140 chars · 0 PII tokens`,
+      });
+
+      // Step 03: Probe live CORS peer manifests & collect public criteria JSON
+      const fetchStart = nowMs();
+      let items = criteria_items;
+      let verifiedPeers = 0;
+      if (!items.length) {
+        const fetched = await fetchPeerManifestsOrFallback();
+        items = fetched.collected;
+        verifiedPeers = fetched.probeResults.filter((r) => r.online).length;
+      }
+      const fetchMs = Math.max(1, Math.round(nowMs() - fetchStart));
+      updateProtocolStep("query", {
+        status: "done",
+        detail: `Sent: "${nonPiiQuery}"`,
+        metric: `${nonPiiQuery.length}/140 chars · 0 PII bytes`,
+      });
+      updateProtocolStep("criteria", {
+        status: "done",
+        detail: `Loaded ${items.length} public opportunity records from STEM & Housing peer catalogs.`,
+        metric: `${verifiedPeers}/2 CORS verified · ${fetchMs} ms`,
+      });
+
+      // Step 04: Scoped consent gate + deterministic local sly_data scoring
+      updateProtocolStep("consent_score", {
+        status: "active",
+        detail: "Waiting for scoped approval in <oaw-consent-gate>…",
+        metric: "Awaiting consent",
+      });
+
+      let approvedSlyData = null;
       const gate = getConsentGate();
       if (require_consent && gate && typeof gate.prompt === "function") {
         const decision = await gate.prompt({
@@ -227,10 +377,15 @@ export const App = {
           purpose:
             "Evaluate public grant & housing criteria locally in your browser. Selected fields stay in sly_data and never leave this origin.",
           requestedFields,
-          outboundSnippet: "Fetch public grant & housing criteria (0 PII)",
+          outboundSnippet: nonPiiQuery,
         });
 
         if (!decision.approved) {
+          updateProtocolStep("consent_score", {
+            status: "denied",
+            detail: "User denied scoped vault access. Evaluation halted with 0 fields read.",
+            metric: "0 fields shared",
+          });
           return {
             ok: false,
             denied: true,
@@ -242,13 +397,25 @@ export const App = {
         approvedSlyData = vault.getApprovedSlyData(requestedFields, { income: "downgraded" });
       }
 
-      const items = criteria_items.length ? criteria_items : await fetchPeerManifestsOrFallback();
+      const evalStart = nowMs();
       const scored = scoreCriteriaLocally(items, approvedSlyData).sort((a, b) => {
         if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
         return b.award_usd - a.award_usd;
       });
+      const evalMs = Math.max(0.1, Number((nowMs() - evalStart).toFixed(2)));
 
+      lastCriteriaItems = items;
+      lastApprovedSlyData = { ...approvedSlyData };
       lastEvaluatedMatches = scored;
+
+      updateProtocolStep("consent_score", {
+        status: "done",
+        detail: `Scored ${scored.length} programs locally using sly_data keys [${Object.keys(approvedSlyData).join(", ") || "none"}].`,
+        metric: `${scored.filter((m) => m.eligible).length}/${scored.length} eligible · ${evalMs} ms · 0 bytes sent`,
+      });
+
+      syncWhatIfControlsFromVault();
+      updateWhatIfTelemetry(scored, evalMs, false);
       renderMatches(scored);
 
       const inspector = getLeakInspector();
@@ -278,6 +445,7 @@ export const App = {
           title: match.title,
           provider: match.provider,
           peer_origin: match.peer_origin,
+          deep_link_url: match.deep_link_url || match.peer_origin,
           award_usd: Number(match.award_usd || 0),
           deadline: match.deadline || "TBD",
           saved_at: new Date().toISOString(),
@@ -305,7 +473,7 @@ export const App = {
         "",
         ...targetList.map(
           (m, idx) =>
-            `${idx + 1}. **${m.title}** (${m.provider}) — $${Number(m.award_usd).toLocaleString()} | Deadline: ${m.deadline} | Apply on peer: ${m.peer_origin}`
+            `${idx + 1}. **${m.title}** (${m.provider}) — $${Number(m.award_usd).toLocaleString()} | Deadline: ${m.deadline} | Apply on peer: ${m.deep_link_url || m.peer_origin}`
         ),
         "",
         "_Privacy Notice: Generated strictly in browser from local sly_data without transmitting PII to LLMs or external portals._",
@@ -335,6 +503,88 @@ export const App = {
   },
 };
 
+// --- Zero-Latency What-If Privacy Simulator ---
+function syncWhatIfControlsFromVault() {
+  const simBar = document.getElementById("whatif-bar");
+  const gpaSlider = document.getElementById("sim-gpa");
+  const incSlider = document.getElementById("sim-income");
+  const gpaOut = document.getElementById("sim-gpa-value");
+  const incOut = document.getElementById("sim-income-value");
+  const tierOut = document.getElementById("sim-tier-value");
+  if (!simBar || !gpaSlider || !incSlider) return;
+
+  const gpaInput = document.getElementById("v-gpa")?.value;
+  const incInput = document.getElementById("v-income")?.value;
+  const gpaVal = gpaInput ? Number(gpaInput) : 3.5;
+  const incVal = incInput ? Number(incInput) : 45000;
+
+  gpaSlider.value = String(gpaVal);
+  incSlider.value = String(Math.min(140000, Math.max(0, incVal)));
+  if (gpaOut) gpaOut.textContent = gpaVal.toFixed(2);
+  if (incOut) incOut.textContent = `$${incVal.toLocaleString()}`;
+  const tier = downgradeIncomeToTier(incVal);
+  if (tierOut) tierOut.textContent = INCOME_TIER_LABEL[tier] || "Unspecified";
+
+  simBar.hidden = false;
+}
+
+function updateWhatIfTelemetry(scored, evalMs, isWhatIf) {
+  const summaryEl = document.getElementById("whatif-summary");
+  const latencyEl = document.getElementById("whatif-latency");
+  const bytesEl = document.getElementById("whatif-bytes");
+  const eligibleItems = scored.filter((m) => m.eligible);
+  const totalAid = eligibleItems.reduce((sum, m) => sum + m.award_usd, 0);
+
+  if (summaryEl) {
+    summaryEl.textContent = `${eligibleItems.length} of ${scored.length} eligible · $${totalAid.toLocaleString()} potential aid`;
+  }
+  if (latencyEl) {
+    latencyEl.textContent = `${evalMs.toFixed(2)} ms local eval${isWhatIf ? ` (#${whatIfEvalCount})` : ""}`;
+  }
+  if (bytesEl) {
+    bytesEl.textContent = "0 bytes sent over network";
+  }
+}
+
+function runWhatIfRescore() {
+  const gpaSlider = document.getElementById("sim-gpa");
+  const incSlider = document.getElementById("sim-income");
+  const gpaOut = document.getElementById("sim-gpa-value");
+  const incOut = document.getElementById("sim-income-value");
+  const tierOut = document.getElementById("sim-tier-value");
+  if (!gpaSlider || !incSlider) return;
+
+  const simGpa = Number(gpaSlider.value);
+  const simIncome = Number(incSlider.value);
+  const simTier = downgradeIncomeToTier(simIncome);
+
+  if (gpaOut) gpaOut.textContent = simGpa.toFixed(2);
+  if (incOut) incOut.textContent = `$${simIncome.toLocaleString()}`;
+  if (tierOut) tierOut.textContent = INCOME_TIER_LABEL[simTier] || "Unspecified";
+
+  if (!lastCriteriaItems.length || !lastApprovedSlyData) return;
+
+  const t0 = nowMs();
+  const simSly = {
+    ...lastApprovedSlyData,
+    gpa: simGpa,
+    income_tier: simTier,
+  };
+  delete simSly.income;
+
+  const rescored = scoreCriteriaLocally(lastCriteriaItems, simSly).sort((a, b) => {
+    if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
+    return b.award_usd - a.award_usd;
+  });
+  const elapsedMs = Math.max(0.05, Number((nowMs() - t0).toFixed(2)));
+  whatIfEvalCount += 1;
+
+  lastEvaluatedMatches = rescored;
+  updateWhatIfTelemetry(rescored, elapsedMs, true);
+  renderMatches(rescored);
+}
+
+// --- Render Matches with 5 Per-Criterion Explainability Pills & Deep-Linked Peer Handoff ---
 function renderMatches(matches) {
   const listEl = document.getElementById("matches-list");
   const emptyEl = document.getElementById("matches-empty");
@@ -342,32 +592,60 @@ function renderMatches(matches) {
 
   emptyEl.hidden = matches.length > 0;
   listEl.innerHTML = matches
-    .map(
-      (m) => `
-      <article class="match-card ${m.eligible ? "" : "ineligible"}">
+    .map((m) => {
+      const pillsHtml = (m.criterion_pills || [])
+        .map(
+          (p) => `
+          <span class="crit-pill ${p.ok ? "crit-pass" : "crit-fail"}" title="${escapeHtml(p.label)}: ${escapeHtml(p.rule)}">
+            <span class="crit-mark" aria-hidden="true">${p.ok ? "✓" : "✕"}</span>
+            <span>${escapeHtml(p.label)}</span>
+            <span class="crit-rule">${escapeHtml(p.rule)}</span>
+          </span>`
+        )
+        .join("");
+
+      const isSaved = savedMatches.some((s) => s.grant_id === m.grant_id);
+      const paramLabel = m.category === "housing" ? "stipend_id" : "program_id";
+
+      return `
+      <article class="match-card ${m.eligible ? "is-eligible" : "is-ineligible"}" data-grant-id="${escapeHtml(m.grant_id)}">
         <div class="match-top">
-          <span class="match-title">${m.title}</span>
+          <div>
+            <div class="match-kicker">
+              <span>${escapeHtml(m.provider)}</span>
+              <span aria-hidden="true">·</span>
+              <span>Deadline ${escapeHtml(m.deadline)}</span>
+              <span aria-hidden="true">·</span>
+              <span class="match-verdict ${m.eligible ? "verdict-ok" : "verdict-no"}">${m.eligible ? "Eligible (5/5)" : `${m.match_score}% Criteria Met`}</span>
+            </div>
+            <h3 class="match-title">${escapeHtml(m.title)}</h3>
+          </div>
           <span class="match-award">$${m.award_usd.toLocaleString()}</span>
         </div>
-        <div class="match-meta">
-          <span class="tag ${m.eligible ? "ok" : "no"}">${m.eligible ? "ELIGIBLE" : `${m.match_score}% Match`}</span>
-          <span class="tag">${m.provider}</span>
-          <span class="tag">Deadline: ${m.deadline}</span>
+        <div class="criteria-row" aria-label="Per-criterion eligibility breakdown">
+          ${pillsHtml}
         </div>
-        <div class="muted" style="margin:4px 0;">${m.criteria_summary}</div>
+        <div class="match-summary">${escapeHtml(m.criteria_summary)}</div>
         <div class="match-foot">
-          <a href="${m.peer_origin}" target="_blank" rel="noopener noreferrer">Open Peer Site to Draft ↗</a>
-          <button type="button" class="btn-ghost btn-save-match" data-id="${m.grant_id}">Pin to Checklist</button>
+          <a class="peer-handoff-link" href="${escapeHtml(m.deep_link_url)}" target="_blank" rel="noopener noreferrer" title="Deep-linked handoff with ?${paramLabel}=${escapeHtml(m.grant_id)} (0 PII)">
+            Open Peer Site to Draft ↗
+          </a>
+          <button type="button" class="btn-ghost btn-save-match" data-id="${escapeHtml(m.grant_id)}">
+            ${isSaved ? "Pinned to Checklist" : "Pin to Checklist"}
+          </button>
         </div>
       </article>
-    `
-    )
+    `;
+    })
     .join("");
 
   for (const btn of listEl.querySelectorAll(".btn-save-match")) {
     btn.addEventListener("click", () => {
       const found = matches.find((x) => x.grant_id === btn.dataset.id);
-      if (found) App.page.saveMatchCard(found);
+      if (found) {
+        App.page.saveMatchCard(found);
+        btn.textContent = "Pinned to Checklist";
+      }
     });
   }
 }
@@ -378,16 +656,24 @@ function renderSavedMatches() {
   if (!ul || !countEl) return;
 
   countEl.textContent = String(savedMatches.length);
-  ul.innerHTML = savedMatches
-    .map(
-      (m) => `
-      <li>
-        <span><strong>${m.title}</strong> (${m.deadline})</span>
-        <span>$${m.award_usd.toLocaleString()}</span>
-      </li>
-    `
-    )
-    .join("");
+  ul.innerHTML = savedMatches.length
+    ? savedMatches
+        .map(
+          (m) => `
+        <li>
+          <div>
+            <strong>${escapeHtml(m.title)}</strong>
+            <span class="saved-meta">${escapeHtml(m.provider)} · Due ${escapeHtml(m.deadline)}</span>
+          </div>
+          <div class="saved-right">
+            <span class="mono-metric">$${m.award_usd.toLocaleString()}</span>
+            <a href="${escapeHtml(m.deep_link_url || m.peer_origin)}" target="_blank" rel="noopener noreferrer">Draft ↗</a>
+          </div>
+        </li>
+      `
+        )
+        .join("")
+    : `<li class="saved-empty">No opportunities pinned yet. Pin eligible grants above or export directly.</li>`;
 }
 
 function syncFormToVault() {
@@ -409,7 +695,7 @@ function syncFormToVault() {
 
   const tier = incEl.value ? vault.downgraders.income(incEl.value).value : "unspecified";
   if (tierPreview) {
-    tierPreview.textContent = `Auto-downgrades to: ${tier}`;
+    tierPreview.textContent = `Auto-downgrades to: ${INCOME_TIER_LABEL[tier] || tier}`;
   }
 }
 
@@ -439,7 +725,13 @@ function initDom() {
   const gate = getConsentGate();
   const inspector = getLeakInspector();
   if (gate) gate.vault = vault;
-  if (inspector) inspector.attachVault(vault);
+  if (inspector) {
+    inspector.blockOnLeak = true;
+    inspector.attachVault(vault);
+  }
+
+  renderProtocolTrace();
+  renderSavedMatches();
 
   form.addEventListener("input", syncFormToVault);
   form.addEventListener("change", syncFormToVault);
@@ -456,11 +748,28 @@ function initDom() {
   document.getElementById("btn-clear-vault")?.addEventListener("click", () => {
     form.reset();
     vault.clear();
-    document.getElementById("income-tier-preview").textContent = "Auto-downgrades to: unspecified";
+    const preview = document.getElementById("income-tier-preview");
+    if (preview) preview.textContent = "Auto-downgrades to: unspecified";
   });
 
-  document.getElementById("btn-run-local-match")?.addEventListener("click", async () => {
+  const triggerMatch = async () => {
     await App.page.evaluateMatches({ require_consent: true });
+  };
+  document.getElementById("btn-run-local-match")?.addEventListener("click", triggerMatch);
+  document.getElementById("btn-header-match")?.addEventListener("click", () => {
+    document.getElementById("section-consent")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    triggerMatch();
+  });
+
+  document.getElementById("btn-reprobe-peers")?.addEventListener("click", () => {
+    probePeerMesh();
+  });
+
+  document.getElementById("sim-gpa")?.addEventListener("input", runWhatIfRescore);
+  document.getElementById("sim-income")?.addEventListener("input", runWhatIfRescore);
+  document.getElementById("btn-sim-reset")?.addEventListener("click", () => {
+    syncWhatIfControlsFromVault();
+    runWhatIfRescore();
   });
 
   document.getElementById("btn-export-checklist")?.addEventListener("click", () => {
@@ -480,6 +789,43 @@ function initDom() {
     });
   });
 
+  const defenseResultEl = document.getElementById("defense-drill-result");
+  document.getElementById("btn-simulate-attack")?.addEventListener("click", () => {
+    if (!inspector || typeof inspector.simulateLeakAttack !== "function") return;
+    const res = inspector.simulateLeakAttack();
+    if (defenseResultEl) {
+      defenseResultEl.hidden = false;
+      defenseResultEl.className = "defense-banner is-blocked";
+      defenseResultEl.innerHTML = `
+        <strong>Attack Caught &amp; Blocked (0 bytes transmitted)</strong>
+        <p>
+          Intercepted simulated prompt-injection exfiltration targeting keys
+          <code>${escapeHtml(res.leakedKeys.join(", "))}</code> before leaving the browser.
+          ${res.usedCanary ? "<em>Used synthetic canary tokens (load your vault profile to drill against live sly_data).</em>" : "<em>Verified against your live browser sly_data vault.</em>"}
+        </p>
+      `;
+    }
+  });
+
+  document.getElementById("btn-download-audit")?.addEventListener("click", () => {
+    if (!inspector || typeof inspector.exportAuditReceipt !== "function") return;
+    const receipt = inspector.exportAuditReceipt({ triggerDownload: true });
+    if (defenseResultEl) {
+      defenseResultEl.hidden = false;
+      defenseResultEl.className = "defense-banner is-verified";
+      defenseResultEl.innerHTML = `
+        <strong>Privacy Audit Receipt Exported (.json)</strong>
+        <p>
+          Verdict: <code>${escapeHtml(receipt.verdict)}</code> ·
+          ${escapeHtml(receipt.summary.total_traces)} trace(s),
+          ${escapeHtml(receipt.summary.blocked_attempts)} attack(s) blocked,
+          0 raw PII values serialized.
+        </p>
+      `;
+    }
+  });
+
+  probePeerMesh();
   mountRuntimeIfPresent();
 }
 

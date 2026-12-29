@@ -1,9 +1,9 @@
 /**
- * STEM Merit Foundation — Page Operations & OAW Runtime Mount
+ * STEM Merit Foundation — Page Operations, Deep-Link Handoff & OAW Runtime Mount
  * Pure deterministic data + methods shared by UI and site-actions.js.
  */
 
-const STEM_PROGRAMS = [
+export const STEM_PROGRAMS = [
   {
     program_id: "stem-cs-fellow-2027",
     title: "Ada Lovelace Computing Fellowship",
@@ -43,10 +43,64 @@ const STEM_PROGRAMS = [
     deadline: "2027-02-28",
     summary: "Dedicated tuition & mentorship award for first-generation STEM undergraduates.",
   },
+  {
+    program_id: "stem-climate-systems-2027",
+    title: "Clean Energy & Climate Modeling Fellowship",
+    provider: "STEM Merit Foundation",
+    min_gpa: 3.4,
+    allowed_majors: ["EE", "CS", "MATH"],
+    max_income_tier: "tier_3_60k_to_100k",
+    regions: ["US", "CA", "EU", "GLOBAL"],
+    requires_first_gen: false,
+    award_usd: 5000,
+    deadline: "2027-04-18",
+    summary: "Supports grid-simulation, renewable storage, and open climate modeling research teams.",
+  },
+  {
+    program_id: "stem-biomed-catalyst-2027",
+    title: "Public Health Bioengineering Catalyst Award",
+    provider: "STEM Merit Foundation",
+    min_gpa: 3.1,
+    allowed_majors: ["BIO", "CS"],
+    max_income_tier: "tier_2_30k_to_60k",
+    regions: ["US", "NG", "EU", "GLOBAL"],
+    requires_first_gen: false,
+    award_usd: 3500,
+    deadline: "2027-05-05",
+    summary: "Funds low-cost diagnostic hardware, genomic informatics, and open clinical datasets.",
+  },
 ];
+
+const INCOME_TIER_DISPLAY = {
+  tier_1_under_30k: "Tier 1 (<$30k)",
+  tier_2_30k_to_60k: "Tier 2 ($30k–$60k)",
+  tier_3_60k_to_100k: "Tier 3 ($60k–$100k)",
+  tier_4_over_100k: "Tier 4 ($100k+)",
+};
 
 const drafts = [];
 let stateVersion = 1;
+let highlightedProgramId = null;
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
+}
+
+/**
+ * Pure helper to resolve a deep-linked ?program_id= parameter safely.
+ */
+export function resolveHandoffProgramId(search = "") {
+  const params = new URLSearchParams(search);
+  const candidate = params.get("program_id");
+  if (!candidate) return null;
+  const match = STEM_PROGRAMS.find((p) => p.program_id === candidate);
+  return match ? match.program_id : null;
+}
 
 export const App = {
   page: {
@@ -55,7 +109,8 @@ export const App = {
     },
 
     listPrograms(filters = {}) {
-      const majorFilter = filters.major && filters.major !== "all" ? String(filters.major).toUpperCase() : null;
+      const majorFilter =
+        filters.major && filters.major !== "all" ? String(filters.major).toUpperCase() : null;
       const items = majorFilter
         ? STEM_PROGRAMS.filter((p) => p.allowed_majors.includes(majorFilter))
         : STEM_PROGRAMS.slice();
@@ -76,7 +131,7 @@ export const App = {
       }
       const cleanInitials = String(applicantInitials || "").trim();
       if (cleanInitials.length < 2 || cleanInitials.length > 6) {
-        return { ok: false, reason: "applicant_initials must be 2 to 6 characters." };
+        return { ok: false, reason: "Applicant initials must be 2 to 6 characters." };
       }
 
       const draft = {
@@ -103,36 +158,95 @@ function renderPrograms(major = "all") {
 
   const { programs } = App.page.listPrograms({ major });
   listEl.innerHTML = programs
-    .map(
-      (p) => `
-      <article class="card">
+    .map((p) => {
+      const isTarget = highlightedProgramId === p.program_id;
+      return `
+      <article class="card ${isTarget ? "is-handoff-target" : ""}" data-program-id="${escapeHtml(p.program_id)}">
+        ${isTarget ? `<div class="handoff-kicker">Deep-Link Handoff Target · Pre-Selected for Local Draft</div>` : ""}
         <div class="card-top">
-          <h3>${p.title}</h3>
+          <h3>${escapeHtml(p.title)}</h3>
           <span class="award">$${p.award_usd.toLocaleString()}</span>
         </div>
-        <p class="muted">${p.summary}</p>
-        <div class="meta">
-          <span class="tag">Min GPA: ${p.min_gpa}</span>
-          <span class="tag">Majors: ${p.allowed_majors.join(", ")}</span>
-          <span class="tag">Max Income: ${p.max_income_tier}</span>
-          ${p.requires_first_gen ? `<span class="tag">First-Gen Only</span>` : ""}
-          <span class="tag">Deadline: ${p.deadline}</span>
+        <p class="muted">${escapeHtml(p.summary)}</p>
+        <div class="meta-line">
+          <span>Min GPA <strong>${p.min_gpa.toFixed(1)}</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Majors <strong>${escapeHtml(p.allowed_majors.join(", "))}</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>Income <strong>≤ ${escapeHtml(INCOME_TIER_DISPLAY[p.max_income_tier] || p.max_income_tier)}</strong></span>
+          ${p.requires_first_gen ? `<span aria-hidden="true">·</span><span><strong>First-Gen Only</strong></span>` : ""}
+          <span aria-hidden="true">·</span>
+          <span>Due <strong>${escapeHtml(p.deadline)}</strong></span>
+        </div>
+        <div class="card-actions">
+          <span class="program-code">${escapeHtml(p.program_id)}</span>
+          <button type="button" class="btn-ghost btn-select-program" data-program-id="${escapeHtml(p.program_id)}">
+            ${isTarget ? "Selected for Draft" : "Select for Local Draft"}
+          </button>
         </div>
       </article>
-    `
-    )
+    `;
+    })
     .join("");
+
+  for (const btn of listEl.querySelectorAll(".btn-select-program")) {
+    btn.addEventListener("click", () => {
+      selectProgramForDraft(btn.dataset.programId, { fromCardClick: true });
+    });
+  }
+}
+
+function selectProgramForDraft(programId, { fromCardClick = false } = {}) {
+  const selectEl = document.getElementById("draft-program-id");
+  const initialsEl = document.getElementById("draft-initials");
+  const filterEl = document.getElementById("major-filter");
+  if (!selectEl || !programId) return;
+
+  highlightedProgramId = programId;
+  selectEl.value = programId;
+  renderPrograms(filterEl ? filterEl.value : "all");
+
+  if (fromCardClick) {
+    initialsEl?.focus();
+  }
+}
+
+function renderHandoffBanner(programId) {
+  const banner = document.getElementById("handoff-banner");
+  if (!banner) return;
+  const program = STEM_PROGRAMS.find((p) => p.program_id === programId);
+  if (!program) {
+    banner.hidden = true;
+    return;
+  }
+  banner.hidden = false;
+  banner.innerHTML = `
+    <strong>Cross-Origin Handoff Verified (0 PII Transmitted)</strong>
+    <p>
+      Pre-selected <strong>${escapeHtml(program.title)}</strong> (<code>${escapeHtml(program.program_id)}</code>)
+      from your AidBridge Hub match. Enter only 2–6 character initials below to create a local origin draft.
+    </p>
+  `;
 }
 
 function renderDraftResult(draft) {
   const out = document.getElementById("draft-result");
   if (!out) return;
   out.hidden = false;
+  out.className = "draft-result is-success";
   out.innerHTML = `
-    <strong>Local Draft Created:</strong> <code>${draft.draft_id}</code><br/>
-    Program: ${draft.program_title} ($${draft.award_usd.toLocaleString()})<br/>
-    Initials: ${draft.applicant_initials} • Status: ${draft.status}
+    <strong>Local Draft Created:</strong> <code>${escapeHtml(draft.draft_id)}</code><br/>
+    Program: ${escapeHtml(draft.program_title)} ($${draft.award_usd.toLocaleString()})<br/>
+    Initials: ${escapeHtml(draft.applicant_initials)} · Status: ${escapeHtml(draft.status)}
   `;
+}
+
+function renderDraftError(message) {
+  const out = document.getElementById("draft-result");
+  if (!out) return;
+  out.hidden = false;
+  out.className = "draft-result is-error";
+  out.innerHTML = `<strong>Validation Error:</strong> ${escapeHtml(message)}`;
 }
 
 async function mountRuntimeIfPresent() {
@@ -170,12 +284,26 @@ function initDom() {
   const formEl = document.getElementById("draft-form");
   if (!filterEl || !selectEl || !formEl) return;
 
-  renderPrograms("all");
   selectEl.innerHTML = STEM_PROGRAMS.map(
-    (p) => `<option value="${p.program_id}">${p.title} ($${p.award_usd.toLocaleString()})</option>`
+    (p) =>
+      `<option value="${escapeHtml(p.program_id)}">${escapeHtml(p.title)} ($${p.award_usd.toLocaleString()})</option>`
   ).join("");
 
+  const handoffId = resolveHandoffProgramId(window.location.search);
+  if (handoffId) {
+    highlightedProgramId = handoffId;
+    selectEl.value = handoffId;
+    renderHandoffBanner(handoffId);
+  }
+
+  renderPrograms("all");
+
   filterEl.addEventListener("change", () => renderPrograms(filterEl.value));
+  selectEl.addEventListener("change", () => {
+    highlightedProgramId = selectEl.value;
+    renderPrograms(filterEl.value);
+  });
+
   formEl.addEventListener("submit", (e) => {
     e.preventDefault();
     const res = App.page.createDraft(
@@ -183,7 +311,7 @@ function initDom() {
       document.getElementById("draft-initials").value
     );
     if (!res.ok) {
-      alert(res.reason);
+      renderDraftError(res.reason);
     }
   });
 
