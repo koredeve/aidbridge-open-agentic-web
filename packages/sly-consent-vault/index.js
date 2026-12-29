@@ -312,9 +312,6 @@ export class OawConsentGate extends HTMLElement {
     }
     this._currentRequest = req;
     this._renderPrompt(req);
-    if (typeof this.scrollIntoView === "function") {
-      this.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
     return new Promise((resolve) => {
       this._pendingResolve = resolve;
     });
@@ -417,12 +414,26 @@ export class OawConsentGate extends HTMLElement {
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; font-family: system-ui, -apple-system, sans-serif; }
+        .modal-backdrop {
+          position: fixed;
+          inset: 0;
+          background: rgba(15, 23, 42, 0.5);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          z-index: 9999;
+          padding: 16px;
+        }
         .card {
           border: 2px solid #0f766e;
           border-radius: 12px;
           background: #ffffff;
-          box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+          box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28);
           padding: 16px;
+          max-width: 560px;
+          width: 100%;
+          max-height: 90vh;
+          overflow-y: auto;
           color: #0f172a;
         }
         .hdr { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px; }
@@ -448,7 +459,8 @@ export class OawConsentGate extends HTMLElement {
         .allow { background: #0f766e; color: #ffffff; }
         .allow:hover { background: #115e59; }
       </style>
-      <div class="card" role="dialog" aria-label="Scoped Consent Gate">
+      <div class="modal-backdrop">
+      <div class="card" role="dialog" aria-modal="true" aria-label="Scoped Consent Gate">
         <div class="hdr">
           <div class="title">Scoped Consent Required: ${escapeHtml(req.targetName)}</div>
           <div class="origin">${escapeHtml(req.targetOrigin)}</div>
@@ -465,6 +477,7 @@ export class OawConsentGate extends HTMLElement {
           <button type="button" class="deny" id="btn-deny">Deny</button>
           <button type="button" class="allow" id="btn-allow">Allow Scoped Run</button>
         </div>
+      </div>
       </div>
     `;
 
