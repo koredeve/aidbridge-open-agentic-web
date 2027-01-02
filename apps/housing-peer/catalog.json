@@ -1,0 +1,116 @@
+{
+  "schema_version": "aidbridge-catalog/v1",
+  "provider": "Civic Housing Stipend Board",
+  "category": "housing",
+  "currency": "USD",
+  "updated_at": "2027-01-02T08:00:00Z",
+  "items": [
+    {
+      "stipend_id": "housing-campus-relocate-2027",
+      "title": "Campus Relocation & Deposit Micro-Stipend",
+      "provider": "Civic Housing Stipend Board",
+      "min_gpa": 2.8,
+      "allowed_majors": [
+        "ALL"
+      ],
+      "max_income_tier": "tier_2_30k_to_60k",
+      "regions": [
+        "US",
+        "CA",
+        "EU",
+        "NG",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 1500,
+      "deadline": "2027-03-20",
+      "summary": "One-time security deposit and moving allowance for incoming or transferring university students."
+    },
+    {
+      "stipend_id": "housing-firstgen-transit-2027",
+      "title": "First-Gen Commuter & Dorm Stability Fund",
+      "provider": "Civic Housing Stipend Board",
+      "min_gpa": 2.5,
+      "allowed_majors": [
+        "ALL"
+      ],
+      "max_income_tier": "tier_3_60k_to_100k",
+      "regions": [
+        "US",
+        "NG",
+        "GLOBAL"
+      ],
+      "requires_first_gen": true,
+      "award_usd": 1200,
+      "deadline": "2027-04-10",
+      "summary": "Supports campus meal-plan gaps, transit passes, and emergency winter/semester housing."
+    },
+    {
+      "stipend_id": "housing-global-fellow-2027",
+      "title": "Visiting Researcher Housing Voucher",
+      "provider": "Civic Housing Stipend Board",
+      "min_gpa": 3.3,
+      "allowed_majors": [
+        "CS",
+        "EE",
+        "BIO",
+        "MATH"
+      ],
+      "max_income_tier": "tier_3_60k_to_100k",
+      "regions": [
+        "EU",
+        "CA",
+        "NG",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 2200,
+      "deadline": "2027-05-01",
+      "summary": "Subsidizes short-term housing for students completing cross-border or off-campus research terms."
+    },
+    {
+      "stipend_id": "housing-emergency-micro-2027",
+      "title": "Rapid Semester Lease & Utility Relief Grant",
+      "provider": "Civic Housing Stipend Board",
+      "min_gpa": 2.6,
+      "allowed_majors": [
+        "ALL"
+      ],
+      "max_income_tier": "tier_1_under_30k",
+      "regions": [
+        "US",
+        "CA",
+        "NG",
+        "EU",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 1800,
+      "deadline": "2027-03-28",
+      "summary": "Immediate rent-gap and utility stabilization micro-grant for lower-income undergraduates."
+    },
+    {
+      "stipend_id": "housing-summer-co-op-2027",
+      "title": "Summer Lab & Co-Op Sublease Stipend",
+      "provider": "Civic Housing Stipend Board",
+      "min_gpa": 3.2,
+      "allowed_majors": [
+        "CS",
+        "EE",
+        "BIO",
+        "MATH"
+      ],
+      "max_income_tier": "tier_3_60k_to_100k",
+      "regions": [
+        "US",
+        "CA",
+        "EU",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 2500,
+      "deadline": "2027-04-25",
+      "summary": "Offsets temporary city sublease costs for students completing civic-tech or research summer terms."
+    }
+  ]
+}

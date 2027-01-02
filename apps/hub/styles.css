@@ -918,6 +918,45 @@ select:focus-visible {
   max-width: 100%;
 }
 
+.peer-catalog-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--ink-muted, #475569);
+}
+
+.source-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  border: 1px solid transparent;
+}
+
+.source-pill.src-live {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+.source-pill.src-cache {
+  background: #eff6ff;
+  color: #1e40af;
+  border-color: #bfdbfe;
+}
+
+.source-pill.src-fallback {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+
 .assistant-panels > * {
   min-width: 0;
 }

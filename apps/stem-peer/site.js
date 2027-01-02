@@ -117,9 +117,12 @@ export const App = {
 
       return {
         ok: true,
+        schema_version: "aidbridge-catalog/v1",
         provider: "STEM Merit Foundation",
+        category: "stem",
         currency: "USD",
         version: stateVersion,
+        updated_at: "2027-01-02T08:00:00Z",
         programs: items,
       };
     },

@@ -211,6 +211,87 @@ export function normalizeGpa(slyData = {}) {
 }
 
 /**
+ * Validate a structured opportunity record returned from a peer origin.
+ * Returns normalized record when valid, or explicit validation errors.
+ */
+export function validateCatalogRecord(item, category = "stem") {
+  const errors = [];
+  if (!item || typeof item !== "object") {
+    return { valid: false, errors: ["Record must be a JSON object."] };
+  }
+  const id = item.program_id || item.stipend_id || item.id;
+  if (typeof id !== "string" || !id.trim()) errors.push("Missing non-empty program_id/stipend_id/id.");
+  if (typeof item.title !== "string" || !item.title.trim()) errors.push("Missing non-empty title.");
+  if (typeof item.provider !== "string" || !item.provider.trim()) errors.push("Missing non-empty provider.");
+
+  const minGpa = Number(item.min_gpa);
+  if (!Number.isFinite(minGpa) || minGpa < 0 || minGpa > 4.0) {
+    errors.push("min_gpa must be a finite number between 0.0 and 4.0.");
+  }
+
+  if (
+    !Array.isArray(item.allowed_majors) ||
+    !item.allowed_majors.length ||
+    !item.allowed_majors.every((m) => typeof m === "string" && m.trim())
+  ) {
+    errors.push("allowed_majors must be a non-empty array of strings.");
+  }
+
+  if (typeof item.max_income_tier !== "string" || !(item.max_income_tier in INCOME_TIER_RANK)) {
+    errors.push(`max_income_tier must be one of: ${Object.keys(INCOME_TIER_RANK).join(", ")}.`);
+  }
+
+  if (
+    !Array.isArray(item.regions) ||
+    !item.regions.length ||
+    !item.regions.every((r) => typeof r === "string" && r.trim())
+  ) {
+    errors.push("regions must be a non-empty array of strings.");
+  }
+
+  if (typeof item.requires_first_gen !== "boolean") {
+    errors.push("requires_first_gen must be a boolean.");
+  }
+
+  const awardUsd = Number(item.award_usd);
+  if (!Number.isFinite(awardUsd) || awardUsd <= 0) {
+    errors.push("award_usd must be a finite number > 0.");
+  }
+
+  if (typeof item.deadline !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) {
+    errors.push("deadline must be an ISO date string (YYYY-MM-DD).");
+  }
+
+  if (errors.length) {
+    return { valid: false, errors };
+  }
+
+  const resolvedCategory =
+    category === "housing" || item.category === "housing" || Boolean(item.stipend_id)
+      ? "housing"
+      : "stem";
+
+  return {
+    valid: true,
+    errors: [],
+    record: {
+      ...item,
+      id: id.trim(),
+      title: item.title.trim(),
+      provider: item.provider.trim(),
+      min_gpa: minGpa,
+      allowed_majors: item.allowed_majors.map((m) => m.trim().toUpperCase()),
+      max_income_tier: item.max_income_tier,
+      regions: item.regions.map((r) => r.trim().toUpperCase()),
+      requires_first_gen: item.requires_first_gen,
+      award_usd: awardUsd,
+      deadline: item.deadline,
+      category: resolvedCategory,
+    },
+  };
+}
+
+/**
  * Pure deterministic eligibility scorer.
  * Processes sly_data strictly in-memory and returns NO raw student values.
  */
@@ -289,7 +370,9 @@ export function scoreCriteriaLocally(criteriaItems = [], slyData = {}) {
       provider: item.provider || "Peer Opportunity",
       category: isHousing ? "housing" : "stem",
       peer_origin: peerOrigin,
-      peer_source: item.peer_source || "fallback-demo",
+      peer_source: item.peer_source || "offline-fallback",
+      catalog_updated_at: item.catalog_updated_at || null,
+      fetched_at: item.fetched_at || null,
       deep_link_url: buildPeerDeepLink(peerOrigin, {
         ...item,
         category: isHousing ? "housing" : "stem",

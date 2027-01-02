@@ -1,0 +1,119 @@
+{
+  "schema_version": "aidbridge-catalog/v1",
+  "provider": "STEM Merit Foundation",
+  "category": "stem",
+  "currency": "USD",
+  "updated_at": "2027-01-02T08:00:00Z",
+  "items": [
+    {
+      "program_id": "stem-cs-fellow-2027",
+      "title": "Ada Lovelace Computing Fellowship",
+      "provider": "STEM Merit Foundation",
+      "min_gpa": 3.5,
+      "allowed_majors": [
+        "CS",
+        "MATH"
+      ],
+      "max_income_tier": "tier_3_60k_to_100k",
+      "regions": [
+        "US",
+        "CA",
+        "NG",
+        "EU",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 4500,
+      "deadline": "2027-03-15",
+      "summary": "Merit and need-aware tuition award for undergraduate computing and applied math scholars."
+    },
+    {
+      "program_id": "stem-lab-bridge-2027",
+      "title": "Open Hardware & Bio Lab Research Micro-Grant",
+      "provider": "STEM Merit Foundation",
+      "min_gpa": 3.2,
+      "allowed_majors": [
+        "CS",
+        "EE",
+        "BIO"
+      ],
+      "max_income_tier": "tier_4_over_100k",
+      "regions": [
+        "US",
+        "EU",
+        "NG",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 2000,
+      "deadline": "2027-04-01",
+      "summary": "Covers lab kits, cloud compute credits, and open-source capstone hardware prototyping."
+    },
+    {
+      "program_id": "stem-firstgen-launch-2027",
+      "title": "First-Gen STEM Launch Scholarship",
+      "provider": "STEM Merit Foundation",
+      "min_gpa": 3,
+      "allowed_majors": [
+        "CS",
+        "EE",
+        "BIO",
+        "MATH"
+      ],
+      "max_income_tier": "tier_2_30k_to_60k",
+      "regions": [
+        "US",
+        "CA",
+        "NG",
+        "GLOBAL"
+      ],
+      "requires_first_gen": true,
+      "award_usd": 6000,
+      "deadline": "2027-02-28",
+      "summary": "Dedicated tuition & mentorship award for first-generation STEM undergraduates."
+    },
+    {
+      "program_id": "stem-climate-systems-2027",
+      "title": "Clean Energy & Climate Modeling Fellowship",
+      "provider": "STEM Merit Foundation",
+      "min_gpa": 3.4,
+      "allowed_majors": [
+        "EE",
+        "CS",
+        "MATH"
+      ],
+      "max_income_tier": "tier_3_60k_to_100k",
+      "regions": [
+        "US",
+        "CA",
+        "EU",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 5000,
+      "deadline": "2027-04-18",
+      "summary": "Supports grid-simulation, renewable storage, and open climate modeling research teams."
+    },
+    {
+      "program_id": "stem-biomed-catalyst-2027",
+      "title": "Public Health Bioengineering Catalyst Award",
+      "provider": "STEM Merit Foundation",
+      "min_gpa": 3.1,
+      "allowed_majors": [
+        "BIO",
+        "CS"
+      ],
+      "max_income_tier": "tier_2_30k_to_60k",
+      "regions": [
+        "US",
+        "NG",
+        "EU",
+        "GLOBAL"
+      ],
+      "requires_first_gen": false,
+      "award_usd": 3500,
+      "deadline": "2027-05-05",
+      "summary": "Funds low-cost diagnostic hardware, genomic informatics, and open clinical datasets."
+    }
+  ]
+}

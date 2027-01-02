@@ -23,6 +23,7 @@ const {
   FALLBACK_PEER_CATALOGS,
   buildNonPiiPeerQuery,
   buildPeerDeepLink,
+  validateCatalogRecord,
   scoreCriteriaLocally,
 } = await import("./matcher.js");
 const { STEM_PROGRAMS, resolveHandoffProgramId } = await import("../stem-peer/site.js");
@@ -159,5 +160,56 @@ describe("OawLeakInspector Attack Defense & Sanitized Audit Receipt", () => {
     assert.equal(serialized.includes("41250"), false, "Receipt must never contain raw income");
     assert.ok(serialized.includes("[REDACTED:gpa]"));
     assert.ok(serialized.includes("[REDACTED:income]"));
+  });
+});
+
+describe("Live Peer Catalog Validation & Provenance Tracking", () => {
+  it("validateCatalogRecord() accepts valid STEM/Housing items and rejects malformed records", () => {
+    const validStem = validateCatalogRecord(FALLBACK_PEER_CATALOGS.stem.items[0], "stem");
+    assert.equal(validStem.valid, true);
+    assert.equal(validStem.record.category, "stem");
+
+    const validHousing = validateCatalogRecord(FALLBACK_PEER_CATALOGS.housing.items[0], "housing");
+    assert.equal(validHousing.valid, true);
+    assert.equal(validHousing.record.category, "housing");
+
+    const bad = validateCatalogRecord(
+      {
+        program_id: "bad-item",
+        title: "Invalid Grant",
+        provider: "Test",
+        min_gpa: 5.2,
+        allowed_majors: [],
+        max_income_tier: "unknown_tier",
+        regions: ["US"],
+        requires_first_gen: "yes",
+        award_usd: -100,
+        deadline: "03/15/2027",
+      },
+      "stem"
+    );
+    assert.equal(bad.valid, false);
+    assert.ok(bad.errors.length >= 5);
+  });
+
+  it("scoreCriteriaLocally() preserves live-cors-json provenance and updated award amounts", () => {
+    const updatedItem = {
+      ...FALLBACK_PEER_CATALOGS.stem.items[0],
+      award_usd: 9999,
+      peer_source: "live-cors-json",
+      catalog_updated_at: "2027-01-02T08:00:00Z",
+      fetched_at: "2027-01-02T08:01:00Z",
+    };
+    const [scored] = scoreCriteriaLocally([updatedItem], {
+      gpa: 3.68,
+      income_tier: "tier_2_30k_to_60k",
+      major: "CS",
+      region: "NG",
+      first_gen: true,
+    });
+    assert.equal(scored.award_usd, 9999);
+    assert.equal(scored.peer_source, "live-cors-json");
+    assert.equal(scored.catalog_updated_at, "2027-01-02T08:00:00Z");
+    assert.equal(scored.fetched_at, "2027-01-02T08:01:00Z");
   });
 });

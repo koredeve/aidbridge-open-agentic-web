@@ -5,7 +5,7 @@
       "name": "aidbridge_hub",
       "front_man": "aidbridge_concierge",
       "hocon": "./aidbridge_hub.network.json",
-      "description": "AidBridge zero-leak student grant & housing stipend matching hub powered by @oaw/sly-consent-vault.",
+      "description": "AidBridge browser-local financial aid and eligibility matcher with explicit consent and auditable AI data sharing, powered by @oaw/sly-consent-vault.",
       "tags": [
         "agentified-website",
         "privacy-vault",
@@ -55,20 +55,7 @@
         "url": "aidbridge_hub"
       }
     ],
-    "imports": [
-      {
-        "network": "stem_grant_peer",
-        "origin": "https://stem-peer.vercel.app",
-        "manifest": "https://stem-peer.vercel.app/agent-manifest.json",
-        "url": "https://stem-peer.vercel.app/stem_grant_peer"
-      },
-      {
-        "network": "housing_aid_peer",
-        "origin": "https://housing-peer.vercel.app",
-        "manifest": "https://housing-peer.vercel.app/agent-manifest.json",
-        "url": "https://housing-peer.vercel.app/housing_aid_peer"
-      }
-    ],
+    "imports": [],
     "link_updates": {
       "mode": "browser-local"
     }

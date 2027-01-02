@@ -118,9 +118,12 @@ export const App = {
 
       return {
         ok: true,
+        schema_version: "aidbridge-catalog/v1",
         provider: "Civic Housing Stipend Board",
+        category: "housing",
         currency: "USD",
         version: stateVersion,
+        updated_at: "2027-01-02T08:00:00Z",
         stipends: items,
       };
     },

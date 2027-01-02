@@ -9,9 +9,107 @@ import {
   buildNonPiiPeerQuery,
   downgradeIncomeToTier,
   scoreCriteriaLocally,
+  validateCatalogRecord,
 } from "./matcher.js";
 
-export { scoreCriteriaLocally };
+export { scoreCriteriaLocally, validateCatalogRecord };
+
+const CATALOG_CACHE_PREFIX = "aidbridge_peer_catalog_v1_";
+
+function formatSourceLabel(source) {
+  switch (source) {
+    case "live-bridge":
+      return "Live OAW Bridge";
+    case "live-cors-json":
+      return "Live Peer Catalog";
+    case "cached-snapshot":
+      return "Cached Peer Snapshot";
+    default:
+      return "Offline Fallback Data";
+  }
+}
+
+function sourceBadgeClass(source) {
+  if (source === "live-bridge" || source === "live-cors-json") return "src-live";
+  if (source === "cached-snapshot") return "src-cache";
+  return "src-fallback";
+}
+
+function readCatalogCache(key) {
+  try {
+    if (typeof sessionStorage === "undefined") return null;
+    const raw = sessionStorage.getItem(`${CATALOG_CACHE_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed?.items) && parsed.items.length ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCatalogCache(key, entry) {
+  try {
+    if (typeof sessionStorage === "undefined") return;
+    sessionStorage.setItem(`${CATALOG_CACHE_PREFIX}${key}`, JSON.stringify(entry));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+async function fetchViaActionBridge(origin, actionName, brand, timeoutMs = 3500) {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("DOM unavailable for ActionBridgeClient");
+  }
+  const { ActionBridgeClient } = await import("./runtime/action-transport.js");
+  const bridgeUrl = `${origin}/bridge/action-bridge.html`;
+  const client = new ActionBridgeClient(bridgeUrl, brand);
+  let timerId = null;
+  try {
+    const withTimeout = (promise) =>
+      Promise.race([
+        promise,
+        new Promise((_, reject) => {
+          timerId = setTimeout(() => reject(new Error(`Bridge timeout (${timeoutMs}ms)`)), timeoutMs);
+        }),
+      ]);
+    await withTimeout(client.connect(false));
+    clearTimeout(timerId);
+    const res = await withTimeout(
+      client.request("execute", {
+        name: actionName,
+        args: {},
+        requestId: `hub-cat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        slyData: {},
+      })
+    );
+    clearTimeout(timerId);
+    const rawItems = Array.isArray(res?.programs)
+      ? res.programs
+      : Array.isArray(res?.stipends)
+      ? res.stipends
+      : Array.isArray(res?.items)
+      ? res.items
+      : [];
+    return {
+      rawItems,
+      updatedAt: res?.updated_at || null,
+    };
+  } finally {
+    if (timerId) clearTimeout(timerId);
+    client.dispose();
+  }
+}
+
+function validatePeerItems(rawItems, category) {
+  const valid = [];
+  let rejected = 0;
+  for (const item of rawItems || []) {
+    const check = validateCatalogRecord(item, category);
+    if (check.valid) valid.push(check.record);
+    else rejected += 1;
+  }
+  return { valid, rejected };
+}
 
 export const vault = new SlyConsentVault({
   namespace: "aidbridge_student_v1",
@@ -163,6 +261,7 @@ async function loadPeerConfig() {
     {
       key: "stem",
       network: "stem_grant_peer",
+      actionName: "list_programs",
       fallbackBrand: "STEM Merit Foundation",
       origin: (peers.stem_grant_peer?.origin || FALLBACK_PEER_CATALOGS.stem.origin).replace(/\/$/, ""),
       fallbackItems: FALLBACK_PEER_CATALOGS.stem.items,
@@ -170,6 +269,7 @@ async function loadPeerConfig() {
     {
       key: "housing",
       network: "housing_aid_peer",
+      actionName: "list_stipends",
       fallbackBrand: "Civic Housing Stipend Board",
       origin: (peers.housing_aid_peer?.origin || FALLBACK_PEER_CATALOGS.housing.origin).replace(/\/$/, ""),
       fallbackItems: FALLBACK_PEER_CATALOGS.housing.items,
@@ -278,11 +378,11 @@ function renderInitialPeerMeshPlaceholder() {
             <a class="peer-origin" href="${escapeHtml(p.origin)}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.origin)} ↗</a>
           </div>
           <div class="peer-status-group">
-            <span class="status-badge is-warn">Probing CORS…</span>
+            <span class="status-badge">Consent-First · Idle</span>
           </div>
         </div>
         <div class="peer-meta-line">
-          <span><strong>agentTools:</strong> <code>probing manifest…</code></span>
+          <span><strong>agentTools:</strong> <code>awaiting user probe or match (§3.2)</code></span>
           <span aria-hidden="true">·</span>
           <span><strong>peer_policy:</strong> <code>closed</code></span>
         </div>
@@ -298,11 +398,18 @@ function renderPeerMesh(results) {
 
   container.innerHTML = results
     .map((p) => {
-      const toolsText = p.agentTools.length ? p.agentTools.join(", ") : "fallback catalog";
+      const toolsText = p.agentTools.length ? p.agentTools.join(", ") : "catalog pending";
       const statusText = p.online ? "Online · CORS Verified" : `Offline · Fallback (${p.errorNote || "unreachable"})`;
       const wkText = p.wellKnownVerified
         ? `.well-known verified (${p.wellKnownProtocol})`
         : ".well-known pending";
+      const updatedDate = p.catalogUpdatedAt ? String(p.catalogUpdatedAt).slice(0, 10) : "unspecified";
+      const fetchedTime = p.catalogFetchedAt
+        ? new Date(p.catalogFetchedAt).toLocaleTimeString([], { hour12: false })
+        : null;
+      const catalogLine = p.catalogCount
+        ? `Catalog: ${p.catalogCount} records via ${formatSourceLabel(p.catalogSource)} · Updated ${updatedDate}${fetchedTime ? ` · Fetched ${fetchedTime}` : ""}`
+        : `Catalog: awaiting live fetch`;
       return `
         <div class="peer-row ${p.online ? "peer-online" : "peer-offline"}" data-peer="${escapeHtml(p.network)}">
           <div class="peer-row-top">
@@ -322,31 +429,132 @@ function renderPeerMesh(results) {
             <span aria-hidden="true">·</span>
             <span>${escapeHtml(wkText)}</span>
           </div>
+          <div class="peer-catalog-line">
+            <span class="source-pill ${sourceBadgeClass(p.catalogSource)}">${escapeHtml(formatSourceLabel(p.catalogSource))}</span>
+            <span>${escapeHtml(catalogLine)}</span>
+          </div>
         </div>
       `;
     })
     .join("");
 }
 
-async function fetchPeerManifestsOrFallback() {
-  const configs = await loadPeerConfig();
+export async function fetchLivePeerCatalogs({ category = "all", useBridge = true } = {}) {
+  const configs = (await loadPeerConfig()).filter(
+    (cfg) => category === "all" || cfg.key === category
+  );
   const probeResults = await probePeerMesh();
   const byKey = new Map(probeResults.map((r) => [r.key, r]));
 
   const collected = [];
+  const peerSources = {};
+
   for (const cfg of configs) {
     const probed = byKey.get(cfg.key);
-    const source = probed?.online ? "live-origin-verified" : "fallback-demo";
-    for (const item of cfg.fallbackItems) {
+    const fetchedAt = new Date().toISOString();
+    let chosenItems = null;
+    let peerSource = "offline-fallback";
+    let catalogUpdatedAt = null;
+    let rejectedCount = 0;
+
+    // 1. Primary transport: live OAW ActionBridgeClient hidden iframe
+    if (useBridge && probed?.online && typeof window !== "undefined" && typeof document !== "undefined") {
+      try {
+        const bridgeRes = await fetchViaActionBridge(cfg.origin, cfg.actionName, probed.brand, 3500);
+        const checked = validatePeerItems(bridgeRes.rawItems, cfg.key);
+        rejectedCount = checked.rejected;
+        if (checked.valid.length) {
+          chosenItems = checked.valid;
+          peerSource = "live-bridge";
+          catalogUpdatedAt = bridgeRes.updatedAt;
+          writeCatalogCache(cfg.key, {
+            items: chosenItems,
+            updated_at: catalogUpdatedAt,
+            fetched_at: fetchedAt,
+            peer_source: peerSource,
+          });
+        }
+      } catch {
+        // Fall through to secondary live CORS /catalog.json fetch
+      }
+    }
+
+    // 2. Secondary live transport: direct CORS fetch of ${origin}/catalog.json
+    if (!chosenItems) {
+      try {
+        const catRes = await fetch(`${cfg.origin}/catalog.json`, {
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store",
+        });
+        if (catRes.ok) {
+          const catJson = await catRes.json();
+          const raw = Array.isArray(catJson?.items) ? catJson.items : [];
+          const checked = validatePeerItems(raw, cfg.key);
+          rejectedCount = checked.rejected;
+          if (checked.valid.length) {
+            chosenItems = checked.valid;
+            peerSource = "live-cors-json";
+            catalogUpdatedAt = catJson?.updated_at || null;
+            writeCatalogCache(cfg.key, {
+              items: chosenItems,
+              updated_at: catalogUpdatedAt,
+              fetched_at: fetchedAt,
+              peer_source: peerSource,
+            });
+          }
+        }
+      } catch {
+        // Fall through to session cache or bundled fallback
+      }
+    }
+
+    // 3. Session cache snapshot (only if live transports failed)
+    if (!chosenItems) {
+      const cached = readCatalogCache(cfg.key);
+      if (cached) {
+        chosenItems = cached.items;
+        peerSource = "cached-snapshot";
+        catalogUpdatedAt = cached.updated_at || null;
+      }
+    }
+
+    // 4. Last resort: bundled offline fallback (explicitly labeled)
+    if (!chosenItems) {
+      chosenItems = cfg.fallbackItems;
+      peerSource = "offline-fallback";
+      catalogUpdatedAt = null;
+    }
+
+    peerSources[cfg.network] = {
+      source: peerSource,
+      count: chosenItems.length,
+      rejected: rejectedCount,
+      updated_at: catalogUpdatedAt,
+      fetched_at: fetchedAt,
+    };
+
+    if (probed) {
+      probed.catalogSource = peerSource;
+      probed.catalogCount = chosenItems.length;
+      probed.catalogUpdatedAt = catalogUpdatedAt;
+      probed.catalogFetchedAt = fetchedAt;
+    }
+
+    for (const item of chosenItems) {
       collected.push({
         ...item,
         peer_origin: cfg.origin,
-        peer_source: source,
+        peer_source: peerSource,
+        catalog_updated_at: catalogUpdatedAt,
+        fetched_at: fetchedAt,
         category: cfg.key,
       });
     }
   }
-  return { collected, probeResults };
+
+  renderPeerMesh(probeResults);
+  return { collected, probeResults, peerSources };
 }
 
 export const App = {
@@ -359,7 +567,7 @@ export const App = {
       };
     },
 
-    async evaluateMatches({ criteria_items = [], require_consent = true } = {}) {
+    async evaluateMatches({ criteria_items = [], category = "all", require_consent = true } = {}) {
       const requestedFields = ["gpa", "income", "major", "region", "first_gen"];
       resetProtocolTrace();
 
@@ -368,6 +576,20 @@ export const App = {
       const presentKeys = Object.entries(schema)
         .filter(([, present]) => present)
         .map(([k]) => k);
+      const coreFields = ["gpa", "income", "major", "region"].filter((k) => schema[k]);
+      if (coreFields.length === 0 && criteria_items.length === 0) {
+        updateProtocolStep("schema", {
+          status: "denied",
+          detail: "No student profile fields populated yet. Fill Section 1 or click 'Load Sample Profile'.",
+          metric: "0 profile fields",
+        });
+        return {
+          ok: false,
+          empty_vault: true,
+          message:
+            "No student profile fields are set in the local vault yet. Ask the student to click 'Load Sample Profile' or fill Section 1 first.",
+        };
+      }
       updateProtocolStep("schema", {
         status: "done",
         detail: `Inspected boolean flags only: { ${presentKeys.map((k) => `${k}: true`).join(", ") || "empty"} }`,
@@ -378,35 +600,14 @@ export const App = {
       const nonPiiQuery = buildNonPiiPeerQuery();
       updateProtocolStep("query", {
         status: "active",
-        detail: `Dispatching: "${nonPiiQuery}"`,
+        detail: `Prepared: "${nonPiiQuery}" (awaiting consent before contacting peers)`,
         metric: `${nonPiiQuery.length}/140 chars · 0 PII tokens`,
       });
 
-      // Step 03: Probe live CORS peer manifests & collect public criteria JSON
-      const fetchStart = nowMs();
-      let items = criteria_items;
-      let verifiedPeers = 0;
-      if (!items.length) {
-        const fetched = await fetchPeerManifestsOrFallback();
-        items = fetched.collected;
-        verifiedPeers = fetched.probeResults.filter((r) => r.online).length;
-      }
-      const fetchMs = Math.max(1, Math.round(nowMs() - fetchStart));
-      updateProtocolStep("query", {
-        status: "done",
-        detail: `Sent: "${nonPiiQuery}"`,
-        metric: `${nonPiiQuery.length}/140 chars · 0 PII bytes`,
-      });
-      updateProtocolStep("criteria", {
-        status: "done",
-        detail: `Loaded ${items.length} public opportunity records from STEM & Housing peer catalogs.`,
-        metric: `${verifiedPeers}/2 CORS verified · ${fetchMs} ms`,
-      });
-
-      // Step 04: Scoped consent gate + deterministic local sly_data scoring
+      // Step 03: Scoped consent gate BEFORE contacting partner origins (§3.2)
       updateProtocolStep("consent_score", {
         status: "active",
-        detail: "Waiting for scoped approval in <oaw-consent-gate>…",
+        detail: "Waiting for scoped approval in <oaw-consent-gate> before contacting peers…",
         metric: "Awaiting consent",
       });
 
@@ -414,30 +615,63 @@ export const App = {
       const gate = getConsentGate();
       if (require_consent && gate && typeof gate.prompt === "function") {
         const decision = await gate.prompt({
-          targetName: "AidBridge Local Matcher",
+          targetName: "AidBridge Peer Catalog Fetch & Local Matcher",
           targetOrigin: typeof window !== "undefined" ? window.location.origin : "local-hub",
           purpose:
-            "Evaluate public grant & housing criteria locally in your browser. Selected fields stay in sly_data and never leave this origin.",
+            "Contact approved peer origins for public grant & housing criteria (0 PII) and evaluate eligibility locally in your browser.",
           requestedFields,
           outboundSnippet: nonPiiQuery,
         });
 
         if (!decision.approved) {
+          updateProtocolStep("query", {
+            status: "denied",
+            detail: "Halted — no requests sent to partner origins.",
+            metric: "0 bytes sent",
+          });
           updateProtocolStep("consent_score", {
             status: "denied",
-            detail: "User denied scoped vault access. Evaluation halted with 0 fields read.",
+            detail: "User denied scoped consent. 0 fields read and 0 peers contacted.",
             metric: "0 fields shared",
           });
           return {
             ok: false,
             denied: true,
-            message: "User denied scoped vault access. No evaluation performed.",
+            message: "User denied scoped vault access. No partner requests or evaluation performed.",
           };
         }
         approvedSlyData = decision.slyData;
       } else {
         approvedSlyData = vault.getApprovedSlyData(requestedFields, { income: "downgraded" });
       }
+
+      // Step 04: Fetch live validated eligibility criteria over OAW Bridge / CORS /catalog.json
+      const fetchStart = nowMs();
+      let items = criteria_items;
+      let verifiedPeers = 0;
+      let peerSources = {};
+      if (!items.length) {
+        const fetched = await fetchLivePeerCatalogs({ category });
+        items = fetched.collected;
+        verifiedPeers = fetched.probeResults.filter((r) => r.online).length;
+        peerSources = fetched.peerSources;
+      }
+      const fetchMs = Math.max(1, Math.round(nowMs() - fetchStart));
+      const sourceSummary = Object.entries(peerSources)
+        .map(([net, info]) => `${net}:${formatSourceLabel(info.source)}(${info.count})`)
+        .join(", ");
+      updateProtocolStep("query", {
+        status: "done",
+        detail: `Sent: "${nonPiiQuery}"`,
+        metric: `${nonPiiQuery.length}/140 chars · 0 PII bytes`,
+      });
+      updateProtocolStep("criteria", {
+        status: "done",
+        detail: sourceSummary
+          ? `Retrieved ${items.length} validated records — ${sourceSummary}.`
+          : `Loaded ${items.length} provided opportunity records.`,
+        metric: `${verifiedPeers}/2 CORS verified · ${fetchMs} ms`,
+      });
 
       const evalStart = nowMs();
       const scored = scoreCriteriaLocally(items, approvedSlyData).sort((a, b) => {
@@ -469,11 +703,25 @@ export const App = {
         });
       }
 
+      const eligibleList = scored.filter((m) => m.eligible);
+      const totalEligibleUsd = eligibleList.reduce((sum, m) => sum + Number(m.award_usd || 0), 0);
       return {
         ok: true,
         evaluated_count: scored.length,
-        matched_count: scored.filter((m) => m.eligible).length,
-        matches: scored,
+        matched_count: eligibleList.length,
+        total_eligible_usd: totalEligibleUsd,
+        peer_sources: peerSources,
+        matches: scored.map((m) => ({
+          grant_id: m.grant_id,
+          title: m.title,
+          provider: m.provider,
+          award_usd: m.award_usd,
+          deadline: m.deadline,
+          eligible: m.eligible,
+          match_score: m.match_score,
+          peer_source: m.peer_source,
+          deep_link_url: m.deep_link_url,
+        })),
       };
     },
 
@@ -508,17 +756,17 @@ export const App = {
 
       const totalUsd = targetList.reduce((sum, m) => sum + Number(m.award_usd || 0), 0);
       const mdLines = [
-        "# AidBridge Zero-Leak Application Checklist",
+        "# AidBridge Local Eligibility Checklist",
         "",
         `Generated: ${new Date().toISOString()}`,
         `Total Potential Aid: $${totalUsd.toLocaleString()} USD`,
         "",
         ...targetList.map(
           (m, idx) =>
-            `${idx + 1}. **${m.title}** (${m.provider}) — $${Number(m.award_usd).toLocaleString()} | Deadline: ${m.deadline} | Apply on peer: ${m.deep_link_url || m.peer_origin}`
+            `${idx + 1}. **${m.title}** (${m.provider}) — $${Number(m.award_usd).toLocaleString()} | Deadline: ${m.deadline} | Source: ${formatSourceLabel(m.peer_source)} | Apply on peer: ${m.deep_link_url || m.peer_origin}`
         ),
         "",
-        "_Privacy Notice: Generated strictly in browser from local sly_data without transmitting PII to LLMs or external portals._",
+        "_Privacy Notice: Evaluated locally in the browser with explicit consent and auditable AI data sharing._",
       ];
       const markdown = mdLines.join("\n");
 
@@ -659,6 +907,7 @@ function renderMatches(matches) {
               <span>Deadline ${escapeHtml(m.deadline)}</span>
               <span aria-hidden="true">·</span>
               <span class="match-verdict ${m.eligible ? "verdict-ok" : "verdict-no"}">${m.eligible ? "Eligible (5/5)" : `${m.match_score}% Criteria Met`}</span>
+              <span class="source-pill ${sourceBadgeClass(m.peer_source)}" title="Retrieved from ${escapeHtml(m.peer_origin)}${m.catalog_updated_at ? ` (updated ${escapeHtml(m.catalog_updated_at)})` : ""}">${escapeHtml(formatSourceLabel(m.peer_source))}</span>
             </div>
             <h3 class="match-title">${escapeHtml(m.title)}</h3>
           </div>
@@ -869,9 +1118,8 @@ function initDom() {
     }
   });
 
-  // Kick off background CORS probes and OAW runtime boot without blocking first paint or interactive DOM
+  // Boot OAW runtime without unsolicited partner probes on page load (§3.2 consent-before-partner)
   const startAsyncServices = () => {
-    void probePeerMesh();
     void mountRuntimeIfPresent();
   };
   if (typeof requestAnimationFrame === "function") {

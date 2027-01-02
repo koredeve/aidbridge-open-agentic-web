@@ -1,0 +1,25 @@
+{
+  "name": "@oaw/sly-consent-vault",
+  "version": "0.2.0",
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "description": "Reusable browser-local sly_data privacy vault, precision downgrader, scoped consent gate modal, and outbound LLM fetch leak inspector for Open Agentic Web sites.",
+  "license": "MIT",
+  "keywords": [
+    "open-agentic-web",
+    "oaw",
+    "sly-data",
+    "privacy",
+    "consent-gate",
+    "web-components"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test ./test.mjs"
+  }
+}

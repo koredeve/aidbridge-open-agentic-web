@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AidBridge — Zero-Leak Student Grant &amp; Stipend Hub</title>
+    <title>AidBridge — Browser-Local Aid &amp; Eligibility Mesh</title>
     <meta
       name="description"
-      content="Privacy-preserving Open Agentic Web student grant and housing stipend matcher with browser-local sly_data vault, scoped consent gate, and live LLM leak inspector."
+      content="Browser-local Open Agentic Web eligibility matching across independent aid providers with explicit consent and auditable AI data sharing."
     />
     <style>
       html,
@@ -48,10 +48,11 @@
             <span class="editorial-sep" aria-hidden="true">/</span>
             <span class="hero-kicker">Open Agentic Web MVP 0.3 · Cross-Origin Student Aid Mesh</span>
           </div>
-          <h1>Zero-Leak Student Grant &amp; Housing Matcher</h1>
+          <h1>Browser-Local Financial Aid &amp; Stipend Matcher</h1>
           <p class="hero-sub">
-            Discover and score opportunities from independent scholarship and housing peer origins locally in your browser.
-            Raw GPA and household income stay isolated inside <code>sly_data</code>—never transmitted to the LLM or external portals.
+            Discover and score opportunities from independent scholarship and housing peer origins locally in your browser
+            with explicit consent and auditable AI data sharing. Raw GPA and household income stay inside <code>sly_data</code>—demonstrating
+            reusable eligibility infrastructure for scholarships, housing, grants, and public benefits.
           </p>
         </div>
 
@@ -199,9 +200,9 @@
             <div class="panel-head">
               <div>
                 <h2>Live Cross-Origin Peer Mesh</h2>
-                <p id="peer-mesh-summary" class="muted tight">Probing independent Vercel peer origins over CORS…</p>
+                <p id="peer-mesh-summary" class="muted tight">Consent-first (§3.2): peers are contacted only when you probe or run a match.</p>
               </div>
-              <button type="button" id="btn-reprobe-peers" class="btn-ghost">Re-Probe Peers</button>
+              <button type="button" id="btn-reprobe-peers" class="btn-ghost">Probe Peers</button>
             </div>
             <div id="peer-mesh-list" class="peer-mesh-list"></div>
 
@@ -241,7 +242,7 @@
               <div>
                 <h2>Leak-Attack Defense &amp; Privacy Inspector</h2>
                 <p class="muted tight">
-                  Test live interception of a simulated prompt-injection exfiltration payload and export a verifiable JSON receipt below.
+                  Monitors recognized outbound model and peer HTTP requests in this tab against sensitive vault values, with <code>block-on-leak</code> interception and exportable session audit receipts.
                 </p>
               </div>
             </div>

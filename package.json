@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "AidBridge: Zero-leak student grant & housing stipend matcher + @oaw/sly-consent-vault for the Open Agentic Web Challenge.",
+  "description": "AidBridge: Browser-local financial aid & eligibility matcher across independent peer sites + @oaw/sly-consent-vault for the Open Agentic Web Challenge.",
   "license": "MIT",
   "engines": {
     "node": ">=22.0.0"
@@ -14,7 +14,7 @@
     "build": "npm run sync:vendor",
     "lint": "node --check server.js && node --check apps/hub/matcher.js && node --check apps/hub/site.js && node --check apps/hub/site-actions.js && node --check apps/stem-peer/site.js && node --check apps/housing-peer/site.js && node --check packages/sly-consent-vault/index.js",
     "sync:vendor": "node -e \"import('node:fs').then(fs=>{fs.mkdirSync('apps/hub/vendor',{recursive:true});fs.copyFileSync('packages/sly-consent-vault/index.js','apps/hub/vendor/sly-consent-vault.js');console.log('Synced @oaw/sly-consent-vault -> apps/hub/vendor/sly-consent-vault.js');})\"",
-    "test": "node --test packages/sly-consent-vault/test.mjs",
+    "test": "node --test packages/sly-consent-vault/test.mjs apps/hub/matcher.test.mjs",
     "serve:stem": "npx --yes serve -l 4101 --cors apps/stem-peer",
     "serve:housing": "npx --yes serve -l 4102 --cors apps/housing-peer",
     "serve:hub": "npm run sync:vendor && npx --yes serve -l 4100 --cors apps/hub"

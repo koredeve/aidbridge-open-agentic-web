@@ -21,17 +21,23 @@ export function registerActions(actions) {
   actions.register({
     name: "evaluate_matches",
     description:
-      "Prompt the user via <oaw-consent-gate> and deterministically evaluate public grant/stipend criteria arrays fetched from peer sites against local sly_data without sending PII to the LLM.",
+      "Check vault field presence, retrieve live validated public grant/stipend catalogs from independent peer origins (OAW ActionBridge / CORS catalog.json), prompt the user via <oaw-consent-gate>, and deterministically score eligibility locally against sly_data in a single coordinated step.",
     effect: "read",
     availability: "local-only",
     callerOrigins: [],
     inputSchema: {
       type: "object",
       properties: {
+        category: {
+          type: "string",
+          enum: ["all", "stem", "housing"],
+          default: "all",
+          description: "Filter live peer retrieval to all peers, stem grants only, or housing stipends only.",
+        },
         criteria_items: {
           type: "array",
           description:
-            "Array of public grant or stipend objects retrieved from stem_grant_peer / housing_aid_peer.",
+            "Optional pre-fetched public grant or stipend records. Omit to retrieve live catalogs directly from stem_grant_peer and housing_aid_peer.",
           items: {
             type: "object",
             properties: {
@@ -55,8 +61,8 @@ export function registerActions(actions) {
       },
       additionalProperties: false,
     },
-    async execute({ criteria_items = [] } = {}) {
-      return App.page.evaluateMatches({ criteria_items, require_consent: true });
+    async execute({ criteria_items = [], category = "all" } = {}) {
+      return App.page.evaluateMatches({ criteria_items, category, require_consent: true });
     },
   });
 
