@@ -28,7 +28,7 @@
       "function": {
         "description": "AidBridge coordinator that runs one coordinated local eligibility match against live peer catalogs via sly_data and summarizes verified results."
       },
-      "instructions": "{grounding_rules}\n{privacy_rules}\n{partner_rules}\nFast 2-step workflow for standard matching requests:\n1. Call website_evaluate_matches directly with {\"category\": \"all\"} (or \"stem\" / \"housing\" if requested). It checks local vault presence, retrieves live validated peer catalogs, requests scoped user consent via <oaw-consent-gate>, and scores eligibility locally in JavaScript. If it returns empty_vault: true, ask the user to load the sample profile or enter their details in Section 1.\n2. Summarize matched titles, award amounts, deadlines, peer source provenance, and deep-link URLs in 3-5 concise bullets, and offer to pin matches or export a checklist.",
+      "instructions": "{grounding_rules}\n{privacy_rules}\n{partner_rules}\nFast 2-step workflow for standard matching requests:\n1. Call website_evaluate_matches directly with {\"category\": \"all\"} (or \"stem\" / \"housing\" if requested). It checks vault presence, asks for scoped consent, then fetches only the selected catalogs and scores locally. Stop if denied or cancelled. Use the returned counts and totals; these are example opportunities, not guaranteed awards. If it returns empty_vault: true, ask the user to load the sample profile or enter their details in Section 1.\n2. Summarize matched titles, award amounts, deadlines, peer source provenance, and deep-link URLs in 3-5 concise bullets, and offer to pin matches or export a checklist.",
       "tools": [
         "website_get_vault_schema",
         "website_evaluate_matches",

@@ -82,6 +82,44 @@ describe("SlyConsentVault privacy & precision downgrading", () => {
 });
 
 describe("OawLeakInspector outbound LLM payload auditing", () => {
+  it("omits actual chat and URL parameters from receipts, retaining alerts after trace rotation", () => {
+    const vault = new SlyConsentVault();
+    vault.setAll({ gpa: 3.68, first_gen: true });
+    const inspector = new OawLeakInspector();
+    inspector.attachVault(vault);
+    assert.equal(inspector.exportAuditReceipt().verdict, "NO_CHECKS");
+    inspector.inspectOutboundPayload({
+      channel: "LLM HTTP Request", target: "https://example.org/messages?ref=private-note",
+      payloadText: "private-note 3.68", blockOnLeak: false,
+    });
+    const receipt = JSON.stringify(inspector.exportAuditReceipt());
+    assert.doesNotMatch(receipt, /private-note|3\.68/);
+    assert.equal(vault.getMaskedSnapshot().first_gen, "••••");
+    for (let i = 0; i < 26; i++) {
+      inspector.recordLocalSlyEvaluation({ actionName: "score", slyKeysUsed: [], peerOrigins: [] });
+    }
+    assert.equal(inspector.exportAuditReceipt().summary.unblocked_leaks, 1);
+    inspector.clearTraces();
+    assert.equal(inspector.exportAuditReceipt().summary.unblocked_leaks, 0);
+  });
+
+  it("returns approved values only to the caller, not the bubbling consent event", async () => {
+    const { OawConsentGate } = await import("./index.js");
+    const gate = new OawConsentGate();
+    gate.vault = new SlyConsentVault();
+    gate.vault.setAll({ income: 42000 });
+    gate.shadowRoot.getElementById = () => ({ addEventListener() {} });
+    gate.shadowRoot.querySelector = () => null;
+    gate.shadowRoot.querySelectorAll = () => [{ checked: true, dataset: { field: "income" } }];
+    let detail;
+    gate.dispatchEvent = event => { detail = event.detail; };
+    const result = gate.prompt({ requestedFields: ["income"], targetName: "Test" });
+    gate._finish(true);
+    assert.equal((await result).slyData.income, 42000);
+    assert.deepEqual(detail.approvedFields, ["income"]);
+    assert.equal(Object.hasOwn(detail, "slyData"), false);
+  });
+
   it("passes 0-leak payloads and catches raw PII if accidentally serialized", () => {
     const vault = new SlyConsentVault({ namespace: `inspector-${Math.random()}` });
     vault.setAll({

@@ -68,12 +68,12 @@
               <dd>2 Independent Sites</dd>
             </div>
             <div>
-              <dt>Outbound PII</dt>
-              <dd>0 Bytes Transmitted</dd>
+              <dt>Profile fields</dt>
+              <dd>Evaluated locally</dd>
             </div>
             <div>
               <dt>Local Scoring</dt>
-              <dd>&lt;5 ms Deterministic</dd>
+              <dd>Deterministic rules</dd>
             </div>
           </dl>
         </div>
@@ -82,7 +82,7 @@
 
     <main class="container workspace-stack">
       <!-- ROW 1: Student Vault, Consent Gate & Matches paired with Live Peer Mesh & 4-Step Protocol Trace -->
-      <div class="split-layout">
+      <div id="match-workspace" class="split-layout">
         <section class="left-pane">
           <section id="section-vault" class="panel">
             <div class="panel-head">
@@ -93,7 +93,7 @@
               </div>
             </div>
             <p class="muted">
-              Stored strictly in browser session memory. The LLM receives only boolean flags (<code>gpa: true</code>), never raw student numbers.
+              Use a sample profile and illustrative programs. Your profile stays in this tab. The assistant can see field availability, match results and totals, not your raw GPA or income. Clear resets the profile and checklist; use New chat to reset the conversation.
             </p>
 
             <form id="vault-form" class="vault-grid">
@@ -144,7 +144,7 @@
             <oaw-consent-gate id="consent-gate"></oaw-consent-gate>
           </section>
 
-          <section id="section-matches" class="panel">
+          <section id="section-matches" class="panel" tabindex="-1">
             <div class="panel-head">
               <h2>3. Matched Grants &amp; What-If Privacy Simulator</h2>
               <button type="button" id="btn-export-checklist" class="btn-secondary">
@@ -170,14 +170,14 @@
                     <span>Simulated GPA</span>
                     <strong class="mono-metric" id="sim-gpa-value">3.68</strong>
                   </span>
-                  <input id="sim-gpa" type="range" min="2.0" max="4.0" step="0.05" value="3.68" />
+                  <input id="sim-gpa" type="range" min="0" max="4.0" step="0.01" value="3.68" />
                 </label>
                 <label class="slider-control">
                   <span class="slider-top">
                     <span>Simulated Income (<span id="sim-tier-value">Tier 2 ($30k–$60k)</span>)</span>
                     <strong class="mono-metric" id="sim-income-value">$42,000</strong>
                   </span>
-                  <input id="sim-income" type="range" min="10000" max="140000" step="1000" value="42000" />
+                  <input id="sim-income" type="range" min="0" max="140000" step="1000" value="42000" />
                 </label>
               </div>
             </div>
@@ -221,14 +221,17 @@
             <h2>4. AidBridge Agent Assistant</h2>
           </div>
           <p class="muted">
-            Delegates to <code>stem_grant_peer</code> and <code>housing_aid_peer</code> using non-PII requests (&lt;140 chars), then evaluates locally.
+            Ask for matches without entering personal details in chat. Approve the catalog lookup, then the assistant summarizes your local results.
           </p>
           <div id="assistant-root" class="assistant-root">
             <p id="assistant-status" role="status" class="muted">Connecting assistant…</p>
             <div id="agent-app">
               <div data-ns-slot="header"></div>
               <div class="assistant-panels">
-                <div data-ns-slot="chat"></div>
+                <div>
+                  <div data-ns-slot="chat"></div>
+                  <a id="assistant-matches" href="#section-matches" hidden></a>
+                </div>
                 <div data-ns-slot="agents"></div>
               </div>
               <div data-ns-slot="settings"></div>
@@ -242,7 +245,7 @@
               <div>
                 <h2>Leak-Attack Defense &amp; Privacy Inspector</h2>
                 <p class="muted tight">
-                  Monitors recognized outbound model and peer HTTP requests in this tab against sensitive vault values, with <code>block-on-leak</code> interception and exportable session audit receipts.
+                  Checks recognized model requests for matching vault values in this tab. The drill is simulated; this is not a complete network audit.
                 </p>
               </div>
             </div>

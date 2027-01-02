@@ -244,9 +244,8 @@ export class SlyConsentVault {
    */
   getMaskedSnapshot() {
     const snap = {};
-    for (const [k, v] of this._memory.entries()) {
-      const s = String(v);
-      snap[k] = s.length <= 2 ? "**" : `${s[0]}${"•".repeat(Math.min(6, s.length - 1))}`;
+    for (const k of this._memory.keys()) {
+      snap[k] = "••••";
     }
     return snap;
   }
@@ -348,7 +347,11 @@ export class OawConsentGate extends HTMLElement {
     const slyData = this._vault ? this._vault.getApprovedSlyData(approvedFields, precisionMap) : {};
     const payload = { approved: true, approvedFields, precisionMap, slyData };
     this._renderIdle(`Approved ${approvedFields.length} local field(s) for ${req.targetName}.`);
-    this.dispatchEvent(new CustomEvent("oaw-consent-decision", { detail: payload, bubbles: true }));
+    // Only the requesting code receives approved values, not page-wide listeners.
+    this.dispatchEvent(new CustomEvent("oaw-consent-decision", {
+      detail: { approved: true, approvedFields: [...approvedFields], precisionMap: { ...precisionMap } },
+      bubbles: true,
+    }));
     resolve(payload);
   }
 
@@ -494,6 +497,7 @@ export class OawLeakInspector extends HTMLElement {
     this._traces = [];
     this._leaksDetected = 0;
     this._blockedAttempts = 0;
+    this._unblockedLeaks = 0;
     this._blockOnLeak = false;
     this._installed = false;
     this._originalFetch = null;
@@ -559,13 +563,15 @@ export class OawLeakInspector extends HTMLElement {
     const self = this;
 
     const wrappedFetch = async function oawLeakAuditedFetch(input, init = {}) {
-      const url = typeof input === "string" ? input : input?.url || "";
+      const url = input instanceof URL ? input.href : typeof input === "string" ? input : input?.url || "";
       const isLlmCall = LLM_ENDPOINT_PATTERNS.some((rx) => rx.test(url));
 
       if (isLlmCall) {
         let bodyStr = "";
         if (typeof init?.body === "string") {
           bodyStr = init.body;
+        } else if (init?.body == null && input instanceof Request && input.body) {
+          bodyStr = await input.clone().text();
         } else if (init?.body) {
           try {
             bodyStr = JSON.stringify(init.body);
@@ -654,11 +660,14 @@ export class OawLeakInspector extends HTMLElement {
     if (leakedKeys.length > 0) {
       this._leaksDetected += leakedKeys.length;
     }
-    if (shouldBlock) {
-      this._blockedAttempts += 1;
-    }
+    if (shouldBlock) this._blockedAttempts += 1;
+    else this._unblockedLeaks += leakedKeys.length;
 
-    const sanitizedPreview = this._redactPayloadText(payloadText || "", tokens).slice(0, 320);
+    // Do not retain free-form chat, URL parameters or model prompts in the trace.
+    const sanitizedPreview = channel === "LLM HTTP Request"
+      ? `Inspected ${payloadText?.length || 0} characters. Request content not retained.`
+      : this._redactPayloadText(payloadText || "", tokens).slice(0, 320);
+    if (typeof target === "string" && /^https?:/i.test(target)) target = new URL(target).origin;
 
     this._traces.unshift({
       id: `${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
@@ -730,16 +739,14 @@ export class OawLeakInspector extends HTMLElement {
     triggerDownload = false,
     filename = "aidbridge-privacy-audit-receipt.json",
   } = {}) {
-    const unblockedLeaks = this._traces.reduce(
-      (sum, t) => sum + (t.blocked ? 0 : t.leakedKeys.length),
-      0
-    );
+    const unblockedLeaks = this._unblockedLeaks;
     const receipt = {
       protocol: "oaw-privacy-audit-receipt/v1",
       spec_profile: "Open Agentic Web MVP 0.3",
       generated_at: new Date().toISOString(),
       origin: typeof location !== "undefined" ? location.origin : "local-test",
-      verdict: unblockedLeaks === 0 ? "PASS_ZERO_UNBLOCKED_LEAKS" : "ALERT_UNBLOCKED_LEAK",
+      verdict: !this._traces.length ? "NO_CHECKS" : unblockedLeaks === 0 ? "PASS_ZERO_UNBLOCKED_LEAKS" : "ALERT_UNBLOCKED_LEAK",
+      scope: "Recognized fetch payloads and local checks only. Includes simulations; not proof of zero disclosure.",
       summary: {
         total_traces: this._traces.length,
         leaks_detected: this._leaksDetected,
@@ -805,14 +812,12 @@ export class OawLeakInspector extends HTMLElement {
     this._traces = [];
     this._leaksDetected = 0;
     this._blockedAttempts = 0;
+    this._unblockedLeaks = 0;
     this._render();
   }
 
   _render() {
-    const unblockedLeaks = this._traces.reduce(
-      (sum, t) => sum + (t.blocked ? 0 : t.leakedKeys.length),
-      0
-    );
+    const unblockedLeaks = this._unblockedLeaks;
     const clean = unblockedLeaks === 0;
     const masked = this._vault ? this._vault.getMaskedSnapshot() : {};
     const vaultEntries = Object.entries(masked)
@@ -825,7 +830,7 @@ export class OawLeakInspector extends HTMLElement {
             const stateClass = t.leakedKeys.length === 0 ? "good" : t.blocked ? "blocked" : "bad";
             const footerText =
               t.leakedKeys.length === 0
-                ? "Verified Clean · 0 PII values in payload"
+                ? "No matching vault values detected"
                 : t.blocked
                   ? `BLOCKED & INTERCEPTED · Prevented leak of [${escapeHtml(t.leakedKeys.join(", "))}] · 0 bytes sent`
                   : `ALERT: Leaked keys [${escapeHtml(t.leakedKeys.join(", "))}]`;
@@ -845,8 +850,8 @@ export class OawLeakInspector extends HTMLElement {
 
     const statusLabel = clean
       ? this._blockedAttempts > 0
-        ? `0 Leaks Sent · ${this._blockedAttempts} Attack(s) Blocked`
-        : "0 PII Leaks Verified"
+        ? `${this._blockedAttempts} blocked check(s), including simulations`
+        : this._traces.length ? "No matching values detected in these checks" : "No checks recorded yet"
       : `${unblockedLeaks} Unblocked Leak(s)`;
 
     this.shadowRoot.innerHTML = `

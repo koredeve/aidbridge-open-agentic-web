@@ -6,7 +6,8 @@ import {
 import {
   FALLBACK_PEER_CATALOGS,
   INCOME_TIER_LABEL,
-  buildNonPiiPeerQuery,
+  normalizeGpa,
+  normalizeIncomeTier,
   downgradeIncomeToTier,
   scoreCriteriaLocally,
   validateCatalogRecord,
@@ -41,7 +42,9 @@ function readCatalogCache(key) {
     const raw = sessionStorage.getItem(`${CATALOG_CACHE_PREFIX}${key}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed?.items) && parsed.items.length ? parsed : null;
+    if (!Array.isArray(parsed?.items) || !parsed.fetched_at) return null;
+    const { valid } = validatePeerItems(parsed.items, key);
+    return valid.length ? { ...parsed, items: valid } : null;
   } catch {
     return null;
   }
@@ -122,6 +125,8 @@ let lastCriteriaItems = [];
 let lastApprovedSlyData = null;
 let peerMeshState = [];
 let whatIfEvalCount = 0;
+let simulationOverrides = {};
+let matchRevision = 0;
 
 function escapeHtml(str) {
   return String(str ?? "")
@@ -161,9 +166,9 @@ const PROTOCOL_STEPS = [
   {
     id: "query",
     index: "02",
-    name: "<140ch non-PII query",
+    name: "Public catalog request",
     status: "idle",
-    detail: "Outbound peer request strictly capped under 140 characters with 0 PII.",
+    detail: "Only public catalog reads are requested, without profile fields.",
     metric: "Pending",
   },
   {
@@ -201,7 +206,7 @@ function resetProtocolTrace() {
   PROTOCOL_STEPS[1] = {
     ...PROTOCOL_STEPS[1],
     status: "idle",
-    detail: "Outbound peer request strictly capped under 140 characters with 0 PII.",
+    detail: "Only public catalog reads are requested, without profile fields.",
     metric: "Pending",
   };
   PROTOCOL_STEPS[2] = {
@@ -249,7 +254,7 @@ function renderProtocolTrace() {
 async function loadPeerConfig() {
   let peers = {};
   try {
-    const res = await fetch("./links.json", { cache: "no-store" });
+    const res = await fetch("./links.json", { cache: "no-store", signal: AbortSignal.timeout(4000) });
     if (res.ok) {
       const data = await res.json();
       peers = data.peers || {};
@@ -277,8 +282,8 @@ async function loadPeerConfig() {
   ];
 }
 
-export async function probePeerMesh() {
-  const configs = await loadPeerConfig();
+export async function probePeerMesh(configs = null) {
+  configs ??= await loadPeerConfig();
   const container = document.getElementById("peer-mesh-list");
   const summaryEl = document.getElementById("peer-mesh-summary");
 
@@ -299,8 +304,8 @@ export async function probePeerMesh() {
 
       try {
         const [mRes, wkRes] = await Promise.all([
-          fetch(manifestUrl, { mode: "cors", credentials: "omit", cache: "no-store" }),
-          fetch(wellKnownUrl, { mode: "cors", credentials: "omit", cache: "no-store" }).catch(() => null),
+          fetch(manifestUrl, { mode: "cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000) }),
+          fetch(wellKnownUrl, { mode: "cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000) }).catch(() => null),
         ]);
         if (mRes.ok) {
           manifest = await mRes.json();
@@ -439,11 +444,8 @@ function renderPeerMesh(results) {
     .join("");
 }
 
-export async function fetchLivePeerCatalogs({ category = "all", useBridge = true } = {}) {
-  const configs = (await loadPeerConfig()).filter(
-    (cfg) => category === "all" || cfg.key === category
-  );
-  const probeResults = await probePeerMesh();
+async function fetchLivePeerCatalogs({ configs }) {
+  const probeResults = await probePeerMesh(configs);
   const byKey = new Map(probeResults.map((r) => [r.key, r]));
 
   const collected = [];
@@ -451,14 +453,14 @@ export async function fetchLivePeerCatalogs({ category = "all", useBridge = true
 
   for (const cfg of configs) {
     const probed = byKey.get(cfg.key);
-    const fetchedAt = new Date().toISOString();
+    let fetchedAt = new Date().toISOString();
     let chosenItems = null;
     let peerSource = "offline-fallback";
     let catalogUpdatedAt = null;
     let rejectedCount = 0;
 
     // 1. Primary transport: live OAW ActionBridgeClient hidden iframe
-    if (useBridge && probed?.online && typeof window !== "undefined" && typeof document !== "undefined") {
+    if (probed?.online && typeof window !== "undefined" && typeof document !== "undefined") {
       try {
         const bridgeRes = await fetchViaActionBridge(cfg.origin, cfg.actionName, probed.brand, 3500);
         const checked = validatePeerItems(bridgeRes.rawItems, cfg.key);
@@ -486,6 +488,7 @@ export async function fetchLivePeerCatalogs({ category = "all", useBridge = true
           mode: "cors",
           credentials: "omit",
           cache: "no-store",
+          signal: AbortSignal.timeout(5000),
         });
         if (catRes.ok) {
           const catJson = await catRes.json();
@@ -514,6 +517,7 @@ export async function fetchLivePeerCatalogs({ category = "all", useBridge = true
       const cached = readCatalogCache(cfg.key);
       if (cached) {
         chosenItems = cached.items;
+        fetchedAt = cached.fetched_at;
         peerSource = "cached-snapshot";
         catalogUpdatedAt = cached.updated_at || null;
       }
@@ -522,6 +526,7 @@ export async function fetchLivePeerCatalogs({ category = "all", useBridge = true
     // 4. Last resort: bundled offline fallback (explicitly labeled)
     if (!chosenItems) {
       chosenItems = cfg.fallbackItems;
+      fetchedAt = null;
       peerSource = "offline-fallback";
       catalogUpdatedAt = null;
     }
@@ -567,7 +572,9 @@ export const App = {
       };
     },
 
-    async evaluateMatches({ criteria_items = [], category = "all", require_consent = true } = {}) {
+    async evaluateMatches({ category = "all", viaAssistant = false } = {}) {
+      if (!["all", "stem", "housing"].includes(category)) return { ok: false, message: "Unknown catalog." };
+      const revision = ++matchRevision;
       const requestedFields = ["gpa", "income", "major", "region", "first_gen"];
       resetProtocolTrace();
 
@@ -577,7 +584,7 @@ export const App = {
         .filter(([, present]) => present)
         .map(([k]) => k);
       const coreFields = ["gpa", "income", "major", "region"].filter((k) => schema[k]);
-      if (coreFields.length === 0 && criteria_items.length === 0) {
+      if (coreFields.length === 0) {
         updateProtocolStep("schema", {
           status: "denied",
           detail: "No student profile fields populated yet. Fill Section 1 or click 'Load Sample Profile'.",
@@ -596,12 +603,13 @@ export const App = {
         metric: `${presentKeys.length} fields flagged · 0 raw values exposed`,
       });
 
-      // Step 02: Prepare <140-char non-PII public criteria query
-      const nonPiiQuery = buildNonPiiPeerQuery();
+      const peers = (await loadPeerConfig()).filter(cfg => category === "all" || cfg.key === category);
+      if (revision !== matchRevision) return { ok: false, cancelled: true };
+      const reads = peers.map(cfg => `${cfg.origin}: ${cfg.actionName}({})`).join("; ");
       updateProtocolStep("query", {
         status: "active",
-        detail: `Prepared: "${nonPiiQuery}" (awaiting consent before contacting peers)`,
-        metric: `${nonPiiQuery.length}/140 chars · 0 PII tokens`,
+        detail: `Awaiting approval: ${reads}`,
+        metric: "No profile fields requested by peers",
       });
 
       // Step 03: Scoped consent gate BEFORE contacting partner origins (§3.2)
@@ -613,16 +621,17 @@ export const App = {
 
       let approvedSlyData = null;
       const gate = getConsentGate();
-      if (require_consent && gate && typeof gate.prompt === "function") {
+      if (!gate?.prompt) return { ok: false, denied: true, message: "Consent dialog unavailable." };
+      {
         const decision = await gate.prompt({
           targetName: "AidBridge Peer Catalog Fetch & Local Matcher",
           targetOrigin: typeof window !== "undefined" ? window.location.origin : "local-hub",
-          purpose:
-            "Contact approved peer origins for public grant & housing criteria (0 PII) and evaluate eligibility locally in your browser.",
+          purpose: `Read public criteria from ${peers.map(p => p.origin).join(" and ")}. Score selected fields locally. ` +
+            (viaAssistant ? "Your AI provider will receive match results and totals, not raw profile fields." : "No AI call is needed."),
           requestedFields,
-          outboundSnippet: nonPiiQuery,
         });
 
+        if (revision !== matchRevision) return { ok: false, cancelled: true };
         if (!decision.approved) {
           updateProtocolStep("query", {
             status: "denied",
@@ -641,36 +650,28 @@ export const App = {
           };
         }
         approvedSlyData = decision.slyData;
-      } else {
-        approvedSlyData = vault.getApprovedSlyData(requestedFields, { income: "downgraded" });
       }
 
       // Step 04: Fetch live validated eligibility criteria over OAW Bridge / CORS /catalog.json
       const fetchStart = nowMs();
-      let items = criteria_items;
-      let verifiedPeers = 0;
-      let peerSources = {};
-      if (!items.length) {
-        const fetched = await fetchLivePeerCatalogs({ category });
-        items = fetched.collected;
-        verifiedPeers = fetched.probeResults.filter((r) => r.online).length;
-        peerSources = fetched.peerSources;
-      }
+      const { collected: items, peerSources, probeResults } = await fetchLivePeerCatalogs({ configs: peers });
+      if (revision !== matchRevision) return { ok: false, cancelled: true };
+      const verifiedPeers = probeResults.filter(r => r.online).length;
       const fetchMs = Math.max(1, Math.round(nowMs() - fetchStart));
       const sourceSummary = Object.entries(peerSources)
         .map(([net, info]) => `${net}:${formatSourceLabel(info.source)}(${info.count})`)
         .join(", ");
       updateProtocolStep("query", {
         status: "done",
-        detail: `Sent: "${nonPiiQuery}"`,
-        metric: `${nonPiiQuery.length}/140 chars · 0 PII bytes`,
+        detail: `Approved public reads: ${reads}`,
+        metric: "No student fields in catalog requests",
       });
       updateProtocolStep("criteria", {
         status: "done",
         detail: sourceSummary
           ? `Retrieved ${items.length} validated records — ${sourceSummary}.`
           : `Loaded ${items.length} provided opportunity records.`,
-        metric: `${verifiedPeers}/2 CORS verified · ${fetchMs} ms`,
+        metric: `${verifiedPeers}/${peers.length} CORS verified · ${fetchMs} ms`,
       });
 
       const evalStart = nowMs();
@@ -690,7 +691,7 @@ export const App = {
         metric: `${scored.filter((m) => m.eligible).length}/${scored.length} eligible · ${evalMs} ms · 0 bytes sent`,
       });
 
-      syncWhatIfControlsFromVault();
+      resetSimulation();
       updateWhatIfTelemetry(scored, evalMs, false);
       renderMatches(scored);
 
@@ -725,16 +726,16 @@ export const App = {
       };
     },
 
-    saveMatchCard(match) {
-      if (!match || !match.grant_id) {
-        return { ok: false, reason: "grant_id is required." };
-      }
+    saveMatchCard({ grant_id } = {}) {
+      const match = lastEvaluatedMatches.find(item => item.grant_id === grant_id);
+      if (!match) return { ok: false, reason: "Select an ID from the current match results." };
       if (!savedMatches.some((m) => m.grant_id === match.grant_id)) {
         savedMatches.push({
           grant_id: match.grant_id,
           title: match.title,
           provider: match.provider,
           peer_origin: match.peer_origin,
+          peer_source: match.peer_source,
           deep_link_url: match.deep_link_url || match.peer_origin,
           award_usd: Number(match.award_usd || 0),
           deadline: match.deadline || "TBD",
@@ -794,7 +795,7 @@ export const App = {
 };
 
 // --- Zero-Latency What-If Privacy Simulator ---
-function syncWhatIfControlsFromVault({ reveal = true } = {}) {
+function resetSimulation() {
   const simBar = document.getElementById("whatif-bar");
   const gpaSlider = document.getElementById("sim-gpa");
   const incSlider = document.getElementById("sim-income");
@@ -803,19 +804,20 @@ function syncWhatIfControlsFromVault({ reveal = true } = {}) {
   const tierOut = document.getElementById("sim-tier-value");
   if (!simBar || !gpaSlider || !incSlider) return;
 
-  const gpaInput = document.getElementById("v-gpa")?.value;
-  const incInput = document.getElementById("v-income")?.value;
-  const gpaVal = gpaInput ? Number(gpaInput) : 3.5;
-  const incVal = incInput ? Number(incInput) : 45000;
-
-  gpaSlider.value = String(gpaVal);
-  incSlider.value = String(Math.min(140000, Math.max(0, incVal)));
-  if (gpaOut) gpaOut.textContent = gpaVal.toFixed(2);
-  if (incOut) incOut.textContent = `$${incVal.toLocaleString()}`;
-  const tier = downgradeIncomeToTier(incVal);
-  if (tierOut) tierOut.textContent = INCOME_TIER_LABEL[tier] || "Unspecified";
-
-  if (reveal) simBar.hidden = false;
+  // Never read the form here: a field may be withheld or approved only as a band.
+  simulationOverrides = {};
+  const approved = lastApprovedSlyData;
+  const gpa = normalizeGpa(approved);
+  const tier = normalizeIncomeTier(approved);
+  const tierFloor = { tier_1_under_30k: 0, tier_2_30k_to_60k: 30000, tier_3_60k_to_100k: 60000, tier_4_over_100k: 100000 };
+  gpaSlider.disabled = gpa === null;
+  incSlider.disabled = !tier;
+  gpaSlider.value = String(gpa ?? 0);
+  incSlider.value = String(approved.income ?? tierFloor[tier] ?? 0);
+  gpaOut.textContent = gpa === null ? "Not shared" : gpa.toFixed(2) + (approved.gpa_band ? " (band minimum)" : "");
+  incOut.textContent = !tier ? "Not shared" : approved.income_tier ? "Masked" : `$${approved.income.toLocaleString()}`;
+  tierOut.textContent = INCOME_TIER_LABEL[tier] || "Unspecified";
+  simBar.hidden = false;
 }
 
 function updateWhatIfTelemetry(scored, evalMs, isWhatIf) {
@@ -824,6 +826,10 @@ function updateWhatIfTelemetry(scored, evalMs, isWhatIf) {
   const bytesEl = document.getElementById("whatif-bytes");
   const eligibleItems = scored.filter((m) => m.eligible);
   const totalAid = eligibleItems.reduce((sum, m) => sum + m.award_usd, 0);
+  const link = document.getElementById("assistant-matches");
+  const count = eligibleItems.length;
+  link.textContent = count ? `View ${count} ${count === 1 ? "match" : "matches"} ↑` : "View results ↑";
+  link.hidden = false;
 
   if (summaryEl) {
     summaryEl.textContent = `${eligibleItems.length} of ${scored.length} eligible · $${totalAid.toLocaleString()} potential aid`;
@@ -832,11 +838,11 @@ function updateWhatIfTelemetry(scored, evalMs, isWhatIf) {
     latencyEl.textContent = `${evalMs.toFixed(2)} ms local eval${isWhatIf ? ` (#${whatIfEvalCount})` : ""}`;
   }
   if (bytesEl) {
-    bytesEl.textContent = "0 bytes sent over network";
+    bytesEl.textContent = "Scoring only: 0 bytes sent";
   }
 }
 
-function runWhatIfRescore() {
+function runWhatIfRescore(event) {
   const gpaSlider = document.getElementById("sim-gpa");
   const incSlider = document.getElementById("sim-income");
   const gpaOut = document.getElementById("sim-gpa-value");
@@ -848,19 +854,19 @@ function runWhatIfRescore() {
   const simIncome = Number(incSlider.value);
   const simTier = downgradeIncomeToTier(simIncome);
 
-  if (gpaOut) gpaOut.textContent = simGpa.toFixed(2);
-  if (incOut) incOut.textContent = `$${simIncome.toLocaleString()}`;
-  if (tierOut) tierOut.textContent = INCOME_TIER_LABEL[simTier] || "Unspecified";
-
   if (!lastCriteriaItems.length || !lastApprovedSlyData) return;
-
   const t0 = nowMs();
-  const simSly = {
-    ...lastApprovedSlyData,
-    gpa: simGpa,
-    income_tier: simTier,
-  };
-  delete simSly.income;
+  // A range control can round an untouched value across an eligibility threshold.
+  if (event?.target === gpaSlider && !gpaSlider.disabled) {
+    simulationOverrides.gpa = simGpa;
+    gpaOut.textContent = simGpa.toFixed(2);
+  }
+  if (event?.target === incSlider && !incSlider.disabled) {
+    simulationOverrides.income_tier = simTier;
+    incOut.textContent = `$${simIncome.toLocaleString()}`;
+    tierOut.textContent = INCOME_TIER_LABEL[simTier];
+  }
+  const simSly = { ...lastApprovedSlyData, ...simulationOverrides };
 
   const rescored = scoreCriteriaLocally(lastCriteriaItems, simSly).sort((a, b) => {
     if (a.eligible !== b.eligible) return a.eligible ? -1 : 1;
@@ -870,7 +876,7 @@ function runWhatIfRescore() {
   whatIfEvalCount += 1;
 
   lastEvaluatedMatches = rescored;
-  updateWhatIfTelemetry(rescored, elapsedMs, true);
+  updateWhatIfTelemetry(rescored, elapsedMs, Boolean(event));
   renderMatches(rescored);
 }
 
@@ -1042,7 +1048,26 @@ function initDom() {
   renderInitialPeerMeshPlaceholder();
   renderProtocolTrace();
   renderSavedMatches();
-  syncWhatIfControlsFromVault({ reveal: false });
+  // Do not match a previous sessionStorage profile against an empty form after reload.
+  vault.clear();
+  vault.subscribe(() => {
+    ++matchRevision; // Discard late results from a run against a different profile.
+    lastApprovedSlyData = null;
+    simulationOverrides = {};
+    lastCriteriaItems = [];
+    lastEvaluatedMatches = [];
+    whatIfEvalCount = 0;
+    document.getElementById("whatif-bar").hidden = true;
+    document.getElementById("assistant-matches").hidden = true;
+    document.getElementById("whatif-summary").textContent = "";
+    for (const id of ["sim-gpa", "sim-income"]) {
+      document.getElementById(id).value = "0";
+      document.getElementById(`${id}-value`).textContent = "";
+    }
+    document.getElementById("sim-tier-value").textContent = "";
+    renderMatches([]);
+    resetProtocolTrace();
+  });
 
   form.addEventListener("input", syncFormToVault);
   form.addEventListener("change", syncFormToVault);
@@ -1059,12 +1084,16 @@ function initDom() {
   document.getElementById("btn-clear-vault")?.addEventListener("click", () => {
     form.reset();
     vault.clear();
+    savedMatches.length = 0;
+    renderSavedMatches();
+    inspector?.clearTraces();
+    document.getElementById("defense-drill-result").hidden = true;
     const preview = document.getElementById("income-tier-preview");
     if (preview) preview.textContent = "Auto-downgrades to: unspecified";
   });
 
   const triggerMatch = async () => {
-    await App.page.evaluateMatches({ require_consent: true });
+    await App.page.evaluateMatches();
   };
   document.getElementById("btn-run-local-match")?.addEventListener("click", triggerMatch);
   document.getElementById("btn-header-match")?.addEventListener("click", () => {
@@ -1079,7 +1108,8 @@ function initDom() {
   document.getElementById("sim-gpa")?.addEventListener("input", runWhatIfRescore);
   document.getElementById("sim-income")?.addEventListener("input", runWhatIfRescore);
   document.getElementById("btn-sim-reset")?.addEventListener("click", () => {
-    syncWhatIfControlsFromVault();
+    if (!lastApprovedSlyData) return;
+    resetSimulation();
     runWhatIfRescore();
   });
 

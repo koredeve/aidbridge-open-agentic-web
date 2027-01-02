@@ -1,5 +1,35 @@
 import { App } from "./site.js";
 
+// Only assistant-initiated lookups need anchoring. The workspace above the chat
+// changes height during consent, peer discovery and insertion of the result cards.
+async function matchFromChat(category) {
+  const run = () => App.page.evaluateMatches({ category, viaAssistant: true });
+  if (typeof document === "undefined") return run();
+  const workspace = document.getElementById("match-workspace");
+  const chat = document.querySelector('#agent-app [data-ns-slot="chat"]');
+  if (!workspace || !chat) return run();
+
+  let position = chat.getBoundingClientRect();
+  const remember = () => { position = chat.getBoundingClientRect(); };
+  const restore = () => {
+    // Respect scrolling away, and compensate only for movement the browser's
+    // native scroll anchoring hasn't already handled.
+    if (position.bottom <= 0 || position.top >= window.innerHeight) return;
+    const delta = chat.getBoundingClientRect().top - position.top;
+    if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: "instant" });
+  };
+  const observer = new MutationObserver(restore);
+  observer.observe(workspace, { childList: true, subtree: true });
+  window.addEventListener("scroll", remember, { passive: true });
+  try {
+    return await run();
+  } finally {
+    observer.disconnect();
+    window.removeEventListener("scroll", remember);
+    restore(); // Include any mutations still queued at disconnect.
+  }
+}
+
 export function registerActions(actions) {
   actions.register({
     name: "get_vault_schema",
@@ -21,7 +51,7 @@ export function registerActions(actions) {
   actions.register({
     name: "evaluate_matches",
     description:
-      "Check vault field presence, retrieve live validated public grant/stipend catalogs from independent peer origins (OAW ActionBridge / CORS catalog.json), prompt the user via <oaw-consent-gate>, and deterministically score eligibility locally against sly_data in a single coordinated step.",
+      "Request consent, then retrieve the selected public catalogs and score eligibility locally. Returns counts, totals and match details.",
     effect: "read",
     availability: "local-only",
     callerOrigins: [],
@@ -34,35 +64,11 @@ export function registerActions(actions) {
           default: "all",
           description: "Filter live peer retrieval to all peers, stem grants only, or housing stipends only.",
         },
-        criteria_items: {
-          type: "array",
-          description:
-            "Optional pre-fetched public grant or stipend records. Omit to retrieve live catalogs directly from stem_grant_peer and housing_aid_peer.",
-          items: {
-            type: "object",
-            properties: {
-              program_id: { type: "string" },
-              stipend_id: { type: "string" },
-              id: { type: "string" },
-              title: { type: "string" },
-              provider: { type: "string" },
-              peer_origin: { type: "string" },
-              min_gpa: { type: "number" },
-              allowed_majors: { type: "array", items: { type: "string" } },
-              max_income_tier: { type: "string" },
-              regions: { type: "array", items: { type: "string" } },
-              requires_first_gen: { type: "boolean" },
-              award_usd: { type: "number" },
-              deadline: { type: "string" },
-            },
-            additionalProperties: false,
-          },
-        },
       },
       additionalProperties: false,
     },
-    async execute({ criteria_items = [], category = "all" } = {}) {
-      return App.page.evaluateMatches({ criteria_items, category, require_consent: true });
+    async execute({ category = "all" } = {}) {
+      return matchFromChat(category);
     },
   });
 
@@ -77,13 +83,8 @@ export function registerActions(actions) {
       type: "object",
       properties: {
         grant_id: { type: "string" },
-        title: { type: "string" },
-        provider: { type: "string" },
-        peer_origin: { type: "string" },
-        award_usd: { type: "number" },
-        deadline: { type: "string" },
       },
-      required: ["grant_id", "title", "provider", "award_usd"],
+      required: ["grant_id"],
       additionalProperties: false,
     },
     async execute(args) {

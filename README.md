@@ -20,14 +20,20 @@ Scholarships and housing stipends are the first demonstration use case for a bro
 
 1. **`packages/sly-consent-vault/` (`@oaw/sly-consent-vault`)** — Reusable MIT-licensed building block ([developer guide](./packages/sly-consent-vault/README.md)):
    - `SlyConsentVault`: browser-local `sly_data` storage with precision downgrading (`income` → `income_tier`, `gpa` → `gpa_band`) and boolean-only `getSchema()`.
-   - `<oaw-consent-gate>`: centered Shadow-DOM modal showing allowed vs. hidden fields and exact `<140`-char non-PII outbound peer snippets.
+   - `<oaw-consent-gate>`: centered Shadow-DOM modal listing requested fields, intended peer origins and how match results will be used.
    - `<oaw-leak-inspector>`: tab-level `window.fetch` monitor with `block-on-leak` interception, prompt-injection attack drill, and redacted JSON audit receipt export (`oaw-privacy-audit-receipt/v1`).
 2. **`apps/stem-peer/`** — Independent STEM Merit Foundation origin exposing public `list_programs` over OAW `bridge/action-bridge.html` and `/catalog.json`, plus `local-only` deep-linked draft creation (`?program_id=`).
 3. **`apps/housing-peer/`** — Independent Civic Housing Stipend Board origin exposing public `list_stipends` over OAW `bridge/action-bridge.html` and `/catalog.json`, plus `local-only` deep-linked draft creation (`?stipend_id=`).
 4. **`apps/hub/`** — AidBridge Hub featuring:
    - **Live Peer Catalog Retrieval:** Primary retrieval via OAW `ActionBridgeClient` hidden iframe, secondary live CORS fetch of `/catalog.json`, schema validation via `validateCatalogRecord()`, session caching, and explicit UI provenance badges (`Live OAW Bridge`, `Live Peer Catalog`, `Cached Peer Snapshot`, or `Offline Fallback Data`).
-   - **Streamlined 2-Step AI Coordination:** Standard matching requests call `website_evaluate_matches` once (`max_steps: 6`), which checks vault presence, fetches live peer catalogs, prompts `<oaw-consent-gate>`, and scores locally before the LLM summarizes verified results.
+   - **Streamlined 2-Step AI Coordination:** Standard matching requests call `website_evaluate_matches` once (`max_steps: 6`), which checks vault presence, prompts `<oaw-consent-gate>` before contacting the selected peers, fetches live catalogs, and scores locally before the LLM summarizes results. Two calls is the goal, not a guarantee. Catalogs are demonstration data, not real awards.
    - **What-If Privacy Simulator:** Instant local GPA/income-tier re-scoring (`0 bytes sent over network`) with 5 per-criterion explainability pills per opportunity.
+
+## Run the demo without cloud credits
+
+With Node.js 22+ and npm, run `npm install` followed by `npm run dev`. Open `http://127.0.0.1:3000/` and choose **Load Sample Profile**. Use **Fetch Peer Criteria & Match Locally** to try the consent flow without a model. Denying should send no peer requests. Approving with the defaults should show nine matches worth $28,400 across the ten demo records. Check both source badges: a cached or offline result does not demonstrate live retrieval.
+
+For chat, use a running local Ollama server with a tool-capable model. In the local Hub's assistant settings, enter `http://127.0.0.1:11434/v1` for the router, `ollama` as the local placeholder key and the installed model name (tested with `qwen3.5:9b`). Apply, then ask **“Match my STEM grants and housing stipends. Report only the number matched and total potential aid.”** Approve only the fields you want scored. A public HTTPS page may not be allowed to contact a loopback model; use the local Hub instead of relaxing browser permissions.
 
 ## Local Verification & Conformance
 
@@ -41,7 +47,8 @@ node "$BUILD" apps/stem-peer/stem_grant_peer.hocon --manifest apps/stem-peer/age
 node "$BUILD" apps/housing-peer/housing_aid_peer.hocon --manifest apps/housing-peer/agent-manifest.json
 node "$BUILD" apps/hub/aidbridge_hub.hocon --manifest apps/hub/agent-manifest.json
 
-# 3. Run official Stage 1 conformance checker against live URLs
+# 3. Run the upstream checker against live URLs. Add --scripted-only for a
+# no-credit rehearsal; this skips the real provider check and is not judging.
 cd ../agentic-web
 node conformance/check_site.mjs https://stem-peer.vercel.app/
 node conformance/check_site.mjs https://housing-peer.vercel.app/

@@ -163,6 +163,51 @@ describe("OawLeakInspector Attack Defense & Sanitized Audit Receipt", () => {
   });
 });
 
+describe("Assistant match navigation", () => {
+  it("compensates for result growth only while the chat is visible", async (t) => {
+    const { App } = await import("./site.js");
+    const { registerActions } = await import("./site-actions.js");
+    const actions = {};
+    registerActions({ register: (action) => { actions[action.name] = action; } });
+
+    let top = 120;
+    const chat = { getBoundingClientRect: () => ({ top, bottom: top + 400 }) };
+    const workspace = {};
+    const scrolls = [];
+    let onMutation;
+    t.after(() => {
+      delete globalThis.window;
+      delete globalThis.document;
+      delete globalThis.MutationObserver;
+    });
+    globalThis.document = { getElementById: () => workspace, querySelector: () => chat };
+    globalThis.window = Object.assign(new EventTarget(), {
+      innerHeight: 800,
+      scrollBy(options) { scrolls.push(options); top -= options.top; },
+    });
+    globalThis.MutationObserver = class {
+      constructor(callback) { onMutation = callback; }
+      observe(target) { assert.equal(target, workspace); }
+      disconnect() { onMutation = null; }
+    };
+    t.mock.method(App.page, "evaluateMatches", async (args) => {
+      assert.deepEqual(args, { category: "stem", viaAssistant: true });
+      onMutation(); // Native anchoring already held the chat in place.
+      top += 2493;
+      onMutation();
+      assert.equal(top, 120);
+      top = 950; // The user scrolls back to the profile before the next update.
+      window.dispatchEvent(new Event("scroll"));
+      top += 80;
+      onMutation();
+      return { ok: true };
+    });
+    assert.deepEqual(await actions.evaluate_matches.execute({ category: "stem" }), { ok: true });
+    assert.deepEqual(scrolls, [{ top: 2493, behavior: "instant" }]);
+    assert.equal(onMutation, null);
+  });
+});
+
 describe("Live Peer Catalog Validation & Provenance Tracking", () => {
   it("validateCatalogRecord() accepts valid STEM/Housing items and rejects malformed records", () => {
     const validStem = validateCatalogRecord(FALLBACK_PEER_CATALOGS.stem.items[0], "stem");
@@ -190,6 +235,18 @@ describe("Live Peer Catalog Validation & Provenance Tracking", () => {
     );
     assert.equal(bad.valid, false);
     assert.ok(bad.errors.length >= 5);
+  });
+
+  it("rejects invalid dates, missing thresholds, and boolean awards", () => {
+    const item = FALLBACK_PEER_CATALOGS.stem.items[0];
+    for (const patch of [{ deadline: "2027-02-29" }, { min_gpa: null }, { award_usd: true }]) {
+      assert.equal(validateCatalogRecord({ ...item, ...patch }).valid, false);
+    }
+  });
+
+  it("does not assume a student below 3.0 meets a 2.5 GPA cutoff", () => {
+    const [card] = scoreCriteriaLocally([{ min_gpa: 2.5 }], { gpa_band: "band_under_3.0" });
+    assert.equal(card.checks.gpa_ok, false);
   });
 
   it("scoreCriteriaLocally() preserves live-cors-json provenance and updated award amounts", () => {

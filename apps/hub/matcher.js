@@ -196,7 +196,7 @@ export const GPA_BAND_MIN = {
   "band_3.3_to_3.69": 3.3,
   "band_3.3_to_3.49": 3.3,
   "band_3.0_to_3.29": 3.0,
-  "band_under_3.0": 2.5,
+  "band_under_3.0": 0,
 };
 
 export function normalizeGpa(slyData = {}) {
@@ -225,7 +225,7 @@ export function validateCatalogRecord(item, category = "stem") {
   if (typeof item.provider !== "string" || !item.provider.trim()) errors.push("Missing non-empty provider.");
 
   const minGpa = Number(item.min_gpa);
-  if (!Number.isFinite(minGpa) || minGpa < 0 || minGpa > 4.0) {
+  if (typeof item.min_gpa !== "number" || !Number.isFinite(minGpa) || minGpa < 0 || minGpa > 4.0) {
     errors.push("min_gpa must be a finite number between 0.0 and 4.0.");
   }
 
@@ -237,7 +237,7 @@ export function validateCatalogRecord(item, category = "stem") {
     errors.push("allowed_majors must be a non-empty array of strings.");
   }
 
-  if (typeof item.max_income_tier !== "string" || !(item.max_income_tier in INCOME_TIER_RANK)) {
+  if (typeof item.max_income_tier !== "string" || !Object.hasOwn(INCOME_TIER_RANK, item.max_income_tier)) {
     errors.push(`max_income_tier must be one of: ${Object.keys(INCOME_TIER_RANK).join(", ")}.`);
   }
 
@@ -254,11 +254,12 @@ export function validateCatalogRecord(item, category = "stem") {
   }
 
   const awardUsd = Number(item.award_usd);
-  if (!Number.isFinite(awardUsd) || awardUsd <= 0) {
+  if (typeof item.award_usd !== "number" || !Number.isFinite(awardUsd) || awardUsd <= 0) {
     errors.push("award_usd must be a finite number > 0.");
   }
 
-  if (typeof item.deadline !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline)) {
+  if (typeof item.deadline !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.deadline) ||
+      !Number.isFinite(Date.parse(item.deadline)) || new Date(item.deadline).toISOString().slice(0, 10) !== item.deadline) {
     errors.push("deadline must be an ISO date string (YYYY-MM-DD).");
   }
 

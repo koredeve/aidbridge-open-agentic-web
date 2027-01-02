@@ -861,6 +861,19 @@ select:focus-visible {
 }
 
 /* --- Assistant Container --- */
+#assistant-matches:not([hidden]) {
+  display: inline-block;
+  padding: 10px 4px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+#section-matches {
+  scroll-margin-top: 18px;
+}
+
 #assistant-root,
 .assistant-root {
   min-height: 160px;
