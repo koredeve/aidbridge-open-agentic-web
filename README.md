@@ -2,6 +2,9 @@
 
 > **Open Agentic Web Challenge Entry** — Browser-local financial aid and eligibility matching across independent peer sites with explicit consent and auditable AI data sharing.
 
+- **Demo Video:** https://youtu.be/oA_761R2Q1A
+- **Devpost Submission:** https://devpost.com/software/aidbridge-wcujmo
+
 Scholarships and housing stipends are the first demonstration use case for a broader pattern: **privacy-preserving eligibility infrastructure** that independent organizations (universities, foundations, NGOs, public benefits agencies) can plug into without forcing applicants to repeatedly surrender raw personal records to chatbots or centralized portals.
 
 ## Live Deployments (HTTPS + CORS `*`)
@@ -54,6 +57,12 @@ node conformance/check_site.mjs https://stem-peer.vercel.app/
 node conformance/check_site.mjs https://housing-peer.vercel.app/
 node conformance/check_site.mjs https://hub-zeta-virid.vercel.app/
 ```
+
+## Privacy & Consent Design
+
+- **Zero-Raw-PII Prompts:** Sensitive applicant attributes (GPA, household income, residency, enrollment) stay in browser-local `sly_data` storage and are never required in chat prompts.
+- **Scoped Consent & Precision Downgrading:** Before contacting peers, `<oaw-consent-gate>` lists the exact fields, intended peer origins, and usage purpose, allowing the user to substitute downgraded brackets (`gpa_band`, `income_tier`) or deny access (sending `0` peer requests).
+- **Auditable Outbound Requests:** `<oaw-leak-inspector>` monitors recognized outbound `window.fetch` payloads in the active tab, blocks leaks (`block-on-leak`), and exports redacted `oaw-privacy-audit-receipt/v1` JSON receipts.
 
 ## Security Scope Note
 
