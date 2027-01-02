@@ -1,12 +1,14 @@
 # AidBridge — Project Status
 
-**Branch:** `aidbridge-submission-check` (base commit `846d8e0`)  
+**Branch:** `aidbridge-submission-check` (commit `bff0359`, fast-forwarded to `origin/main`)  
 **Remote:** `https://github.com/koredeve/aidbridge-open-agentic-web.git`
 
 ## Latest handoff
+- **GitHub & Vercel Hub released (`bff0359`).** Ran `npm run sync:vendor && npm run lint && npm test` (16/16 passing), committed all 15 modified files + 3 coordination docs (`GEMINI.md`, `PROJECT_STATUS.md`, `PUBLISHING.md`), pushed `aidbridge-submission-check` and `main`, and deployed `apps/hub/` to `https://hub-zeta-virid.vercel.app/` (`hub` project).
+- **Live verification & conformance PASS.** Confirmed `HTTP/2 200` and `Access-Control-Allow-Origin: *` on all three manifests, and ran `../agentic-web/conformance/check_site.mjs` against `https://stem-peer.vercel.app/`, `https://housing-peer.vercel.app/`, and `https://hub-zeta-virid.vercel.app/` — all three passed Stage 1 criteria (`CONFORMANCE_OTARI_API_KEY` not set, so real Otari model request skipped).
+- **YouTube video published (Public):** `https://youtu.be/oA_761R2Q1A` on `Kelight` (`@Kelight-tn5cq`, `kelightsub@gmail.com`). Recorded in `PUBLISHING.md`.
+- **Devpost submission complete:** Submitted to Open Agentic Web Challenge at `https://devpost.com/software/aidbridge-wcujmo` (edit URL: `https://devpost.com/submit-to/32026-open-agentic-web-challenge/manage/submissions/1374934-aidbridge/edit`). Includes `https://hub-zeta-virid.vercel.app/`, `matches.png` screenshot, `@oaw/sly-consent-vault` tool details, 5 gallery screenshots, and `https://youtu.be/oA_761R2Q1A`.
 - **Demo complete.** The user reviewed the narrated 90-second cut. No new recording needed. See [Video Location](PUBLISHING.md#video-location) for the final file, gallery and draft. No public video URL recorded yet.
-- **Hub fix verified locally.** Chat stayed in place on desktop and mobile during matching. The new link lets the student choose when to view results. The footage predates that link. Local scripted conformance passed; this does not verify a new production deployment.
-- No release or submission authorized by these notes. Update this section with the verified commit, deployment and public links as they become available.
 
 ## Completed Work
 - **Core Building Block (`@oaw/sly-consent-vault` v0.2.0):**
@@ -30,8 +32,9 @@ There are currently **15 modified files** on `aidbridge-submission-check` awaiti
 - `apps/hub/aidbridge_hub.hocon`, `apps/hub/aidbridge_hub.network.json`, `apps/hub/index.html`, `apps/hub/matcher.js`, `apps/hub/matcher.test.mjs`, `apps/hub/site-actions.js`, `apps/hub/site.js`, `apps/hub/styles.css`
 
 ## Outstanding Tasks
-1. **Review release scope:** Review `git diff` and `git status`. The three new coordination files are separate from the 15 modified files. Confirm which files and branch to publish before committing or pushing.
-2. **Update Vercel after approval:** The pending app changes affect the Hub. Neither peer directory changed; verify both peers rather than automatically redeploying them.
-3. **Run Final Conformance Checks:** Run `../agentic-web/conformance/check_site.mjs` against all three live Vercel URLs after redeployment.
-4. **Publish the finished demo after approval:** Confirm the intended YouTube channel, upload the narrated cut as Public, verify signed-out playback and record the URL in `PUBLISHING.md`.
-5. **Submit Challenge Entry:** Complete final submission form with live URLs, repo link, `@oaw/sly-consent-vault` package notes, and demo video.
+- None — all release, conformance, YouTube upload, and Devpost submission steps are complete.
+  - [x] **Review release scope:** Committed `bff0359` and pushed `aidbridge-submission-check` + `main`.
+  - [x] **Update Vercel after approval:** Deployed `apps/hub/` to `https://hub-zeta-virid.vercel.app/`; verified both peers (`stem-peer`, `housing-peer`).
+  - [x] **Run Final Conformance Checks:** `conformance/check_site.mjs` passed Stage 1 criteria on all 3 live URLs.
+  - [x] **Publish the finished demo after approval:** Uploaded Public to `Kelight` (`kelightsub@gmail.com`) at `https://youtu.be/oA_761R2Q1A`.
+  - [x] **Submit Challenge Entry:** Submitted at `https://devpost.com/software/aidbridge-wcujmo`.

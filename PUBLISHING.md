@@ -57,7 +57,7 @@ node conformance/check_site.mjs https://hub-zeta-virid.vercel.app/
 ## Video Location
 - **Final upload file:** `~/Movies/AidBridge-demo/AidBridge-narrated.mp4` on the user's Mac, outside the repository. Use the file picker if workspace access is restricted. Do not use the silent edits or raw voice memo.
 - **Verified:** 90 seconds, 1920×1080, H.264 with the user's own AAC narration, 48,548,871 bytes. The provider screen is a draft, not a submitted application.
-- **Public YouTube URL:** Pending. After approval, confirm the channel and upload as Public per the [challenge rules](https://cognizant-agenticweb.devpost.com/rules). Verify signed-out playback and replace this placeholder with the URL.
+- **Public YouTube URL:** https://youtu.be/oA_761R2Q1A (Public on `Kelight` / `@Kelight-tn5cq`, `kelightsub@gmail.com`).
 
 ## Submission Materials
 - **Devpost draft:** `~/Movies/AidBridge-demo/Submission-notes.md`. Review team attribution and required disclosures before submission.
@@ -69,11 +69,11 @@ node conformance/check_site.mjs https://hub-zeta-virid.vercel.app/
 - **Peer URLs:** https://stem-peer.vercel.app/ and https://housing-peer.vercel.app/
 
 ## Publishing Checklist
-- [ ] Review the diff and publish only approved files to the approved branch
-- [ ] Run `npm run sync:vendor && npm run lint && npm test` (all 16 tests passing)
-- [ ] Deploy approved changes to the existing Vercel project(s)
-- [ ] Verify manifests on all three sites and catalog responses and CORS on both peers
-- [ ] Run `conformance/check_site.mjs` against all 3 live URLs (without `--scripted-only`)
+- [x] Review the diff and publish only approved files to the approved branch
+- [x] Run `npm run sync:vendor && npm run lint && npm test` (all 16 tests passing)
+- [x] Deploy approved changes to the existing Vercel project(s)
+- [x] Verify manifests on all three sites and catalog responses and CORS on both peers
+- [x] Run `conformance/check_site.mjs` against all 3 live URLs (without `--scripted-only`)
 - [x] Record, narrate and verify the final demo
-- [ ] Publish the approved video on YouTube and record the verified public URL above
-- [ ] Submit Open Agentic Web Challenge entry with live URLs, GitHub repo, and video link
+- [x] Publish the approved video on YouTube and record the verified public URL above
+- [x] Submit Open Agentic Web Challenge entry with live URLs, GitHub repo, and video link (`https://devpost.com/software/aidbridge-wcujmo`)
